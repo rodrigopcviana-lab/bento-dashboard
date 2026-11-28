@@ -614,6 +614,27 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cc-pe .btn{flex-shrink:0}
 /* Catálogo de itens (admin, 24/11/2026) */
 .faixa .cat-b{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border:1px solid var(--faixa-linha);border-radius:999px;color:var(--faixa-tx);font-size:13px;font-weight:600}
+.orc-sug{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--acento-bg);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.orc-sug b{display:block;color:var(--acento-tx)}.orc-sug small{display:block;color:var(--tx2);font-size:12.5px}
+.orc-res{display:flex;flex-direction:column;border:1px solid var(--linha);border-radius:12px;overflow:hidden;margin-bottom:10px}
+.orc-res button{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;text-align:left;border-bottom:1px solid var(--linha);background:var(--sup)}
+.orc-res button:last-child{border-bottom:0}
+.orc-res .n{min-width:0;flex:1}.orc-res .n b{display:block;font-size:14.5px;font-weight:600}
+.orc-res .n small{display:block;color:var(--tx3);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.orc-res .mais{color:var(--acento-tx);font-weight:700;font-size:13px;white-space:nowrap}
+.orc-forn{margin-top:14px}
+.orc-forn h3{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin:0 0 4px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
+.orc-forn h3 span{color:var(--tx);text-transform:none;letter-spacing:0}
+.orc-l{display:flex;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--linha)}
+.orc-l .n{flex:1;min-width:0}.orc-l .n b{display:block;font-size:14.5px;font-weight:600}
+.orc-l .n small{display:block;color:var(--tx3);font-size:12.5px}
+.orc-q{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.orc-q button{width:34px;height:34px;border-radius:50%;background:var(--sup2);font-size:18px;line-height:1}
+.orc-q input{width:44px;height:34px;text-align:center;font:inherit;font-size:16px;color:var(--tx);background:var(--bg);border:1px solid var(--linha);border-radius:8px}
+.orc-l .sub{width:64px;text-align:right;font-size:13.5px;font-weight:600;flex-shrink:0}
+.orc-tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;padding-top:12px;border-top:2px solid var(--linha);font-size:15px}
+.acoes .btn.orc-limpa,:root[data-tema="escuro"] .acoes .btn.orc-limpa{background:transparent;color:var(--tx2);border:1px solid var(--tx3)}
+.orc-tot b{font-size:20px;font-family:var(--serif)}
 .cat-l{border-bottom:1px solid var(--linha)}
 .cat-l:last-child{border-bottom:0}
 .cat-l>button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 0;text-align:left}
@@ -1391,6 +1412,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       return;
     }
     var id = /^#\/catalogo/.test(location.hash) && pode('inventario.catalogo') ? 'catalogo'
+      : /^#\/orcamento/.test(location.hash) && pode('inventario.orcamento') ? 'orcamento'
       : /^#\/uso/.test(location.hash) && pode('acessos.uso') ? 'uso'
       : /^#\/correcoes/.test(location.hash) && pode('acessos.correcoes') ? 'correcoes' : telaAtual();
     Array.prototype.forEach.call(document.querySelectorAll('[data-tela]'), function (b) {
@@ -2113,6 +2135,173 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     carrega(false);
   };
 
+  // --- Orçamento de compra (27/11/2026, pedido do Rodrigo, só admin) ----------
+  // Junta os três catálogos que já existem: insumos (GET /api/custos) e copos,
+  // utensílios e equipamentos (GET /api/orcamento/catalogo). A lista é montada
+  // no aparelho e fica guardada nele; nada é gravado no Notion. Para copos, o
+  // "falta" vem da contagem contra o par (a mesma conta da tela Controle).
+  // Item sem preço entra na lista, mas fica de fora do total, e a tela diz.
+  var ORC_KEY = 'bento_app_orcamento';
+  var ORC_BUSCA = '';
+  function orcLe() { try { return JSON.parse(localStorage.getItem(ORC_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function orcGrava(o) { try { localStorage.setItem(ORC_KEY, JSON.stringify(o)); } catch (e) {} }
+  var ORC_GRUPO = { insumos: 'Insumos', copos: 'Copos', utensilios: 'Utensílios e equipamentos' };
+  function orcMontaItens(custos, cat, faltaPor) {
+    var its = [];
+    (custos.insumos || []).forEach(function (i) {
+      its.push({ cod: 'i:' + i.id, nome: i.nome, grupo: 'insumos', fornecedor: i.fornecedor || '', preco: i.custo,
+        detalhe: [i.volume ? i.volume + ' ml' : '', (i.categorias || []).join(', ')].filter(Boolean).join(' · '), falta: 0 });
+    });
+    (cat.itens || []).forEach(function (i) {
+      var k = i.nome_contagem ? nomeK(i.nome_contagem) : '';
+      var falta = k && faltaPor[k] ? faltaPor[k] : 0;
+      its.push({ cod: (i.grupo === 'copos' ? 'c:' : 'u:') + nomeK(i.nome), nome: i.nome, grupo: i.grupo, fornecedor: i.fornecedor || '', preco: i.preco,
+        detalhe: [i.marca || '', i.lastro != null ? 'par ' + i.lastro : ''].filter(Boolean).join(' · '), falta: falta });
+    });
+    return its;
+  }
+  // Sem fornecedor definido vai por último: é o que ainda falta decidir.
+  function orcOrdemForn(a, b) {
+    var x = a === 'Sem fornecedor definido', y = b === 'Sem fornecedor definido';
+    return x === y ? a.localeCompare(b, 'pt') : (x ? 1 : -1);
+  }
+  function orcTexto(linhas) {
+    var por = {}, ordem = [];
+    linhas.forEach(function (l) { var f = l.it.fornecedor || 'Sem fornecedor definido'; if (!por[f]) { por[f] = []; ordem.push(f); } por[f].push(l); });
+    var t = 'Orçamento de compra · Bento · ' + dataBr(isoLocal(new Date())) + '\n';
+    var geral = 0, parcial = false;
+    ordem.sort(orcOrdemForn).forEach(function (f) {
+      var sub = 0, comPreco = 0;
+      t += '\n' + f + '\n';
+      por[f].forEach(function (l) {
+        var v = l.it.preco != null ? l.qtd * l.it.preco : null;
+        if (v == null) parcial = true; else { sub += v; comPreco++; }
+        t += '- ' + l.qtd + ' × ' + l.it.nome + (l.it.preco != null ? ' (' + dinheiro(l.it.preco, 2) + ' cada)' : ' (sem preço)') + '\n';
+      });
+      geral += sub;
+      t += 'Subtotal: ' + (comPreco ? dinheiro(sub, 2) : 'sem preço') + '\n';
+    });
+    return t + '\nTotal' + (parcial ? ' parcial (há item sem preço)' : '') + ': ' + dinheiro(geral, 2);
+  }
+  TELAS.orcamento = function (c) {
+    topo(c, 'Orçamento de compra', 'Monte a lista e veja o total por fornecedor');
+    var b = bloco(c);
+    b.innerHTML = '<p class="vazio">Carregando…</p>';
+    Promise.all([api('/api/custos'), api('/api/orcamento/catalogo'),
+      pode('copos.ver') ? dados.historico() : Promise.resolve(null)]).then(function (rs) {
+      var rc = rs[0], ro = rs[1], rh = rs[2];
+      if (!rc.ok) { falhou(b, 'Orçamento', rc); return; }
+      if (!ro.ok) { falhou(b, 'Orçamento', ro); return; }
+      var faltaPor = {};
+      try {
+        var k = rh && rh.ok ? controleCopos(rh.d, null) : null;
+        if (k) k.linhas.forEach(function (l) { if (l.falta) faltaPor[nomeK(l.nome)] = l.falta; });
+      } catch (e) {}
+      var itens = orcMontaItens(rc.d, ro.d, faltaPor), porChave = {};
+      itens.forEach(function (i) { porChave[i.cod] = i; });
+      var indisp = ro.d.indisponiveis || [];
+      function desenha() {
+        var o = orcLe(), linhas = [];
+        Object.keys(o).forEach(function (ch) { if (porChave[ch] && o[ch] > 0) linhas.push({ it: porChave[ch], qtd: o[ch] }); });
+        var sug = itens.filter(function (i) { return i.falta > 0 && !(o[i.cod] > 0); });
+        var q = semAcento(ORC_BUSCA).trim();
+        var res = q ? itens.filter(function (i) { return semAcento(i.nome + ' ' + i.fornecedor + ' ' + i.detalhe).indexOf(q) >= 0; }).slice(0, 8) : [];
+        var h = '';
+        if (indisp.length) h += '<p class="vazio" style="margin-bottom:8px">Não consegui ler ' + (indisp.indexOf('copos') >= 0 ? 'o catálogo de copos' : '') +
+          (indisp.length > 1 ? ' nem ' : '') + (indisp.indexOf('utensilios') >= 0 ? 'o de utensílios e equipamentos' : '') + '. Esses itens ficam fora da busca por enquanto.</p>';
+        if (sug.length) {
+          h += '<div class="orc-sug"><span><b>' + sug.length + (sug.length > 1 ? ' itens abaixo do par' : ' item abaixo do par') + '</b><small>Pela última contagem de copos</small></span>' +
+            '<button type="button" class="btn" data-orc-sug>Adicionar</button></div>';
+        }
+        h += '<input type="search" class="ct-busca" id="orc-q" placeholder="Buscar item para adicionar…" aria-label="Buscar item" value="' + esc(ORC_BUSCA) + '">';
+        if (q) {
+          h += res.length ? '<div class="orc-res">' + res.map(function (i) {
+            return '<button type="button" data-orc-add="' + esc(i.cod) + '"><span class="n"><b>' + esc(i.nome) + '</b><small>' +
+              esc([ORC_GRUPO[i.grupo], i.fornecedor || 'sem fornecedor', i.preco != null ? dinheiro(i.preco, 2) : 'sem preço'].join(' · ')) + '</small></span><span class="mais">+ Adicionar</span></button>';
+          }).join('') + '</div>' : '<p class="vazio">Nenhum item com esse nome.</p>';
+        }
+        if (!linhas.length) {
+          h += '<p class="vazio" style="margin-top:12px">A lista está vazia. Busque um item acima' + (sug.length ? ' ou toque em Adicionar nos itens abaixo do par' : '') + '.</p>';
+          b.innerHTML = h; ligar(); return;
+        }
+        var por = {}, ordem = [], geral = 0, semPreco = 0;
+        linhas.forEach(function (l) { var f = l.it.fornecedor || 'Sem fornecedor definido'; if (!por[f]) { por[f] = []; ordem.push(f); } por[f].push(l); });
+        ordem.sort(orcOrdemForn);
+        h += '<h2 style="margin-top:16px">Sua lista</h2>';
+        ordem.forEach(function (f) {
+          var sub = 0, comPreco = 0;
+          var corpo = por[f].map(function (l) {
+            var v = l.it.preco != null ? l.qtd * l.it.preco : null;
+            if (v == null) semPreco++; else { sub += v; comPreco++; }
+            return '<div class="orc-l"><div class="n"><b>' + esc(l.it.nome) + '</b><small>' + esc(l.it.preco != null ? dinheiro(l.it.preco, 2) + ' cada' : 'sem preço') +
+              (l.it.falta ? ' · faltam ' + l.it.falta : '') + '</small></div>' +
+              '<div class="orc-q"><button type="button" data-orc-mm="' + esc(l.it.cod) + '" aria-label="Menos um">−</button>' +
+              '<input type="number" inputmode="numeric" min="0" step="1" value="' + l.qtd + '" data-orc-n="' + esc(l.it.cod) + '" aria-label="Quantidade de ' + esc(l.it.nome) + '">' +
+              '<button type="button" data-orc-mais="' + esc(l.it.cod) + '" aria-label="Mais um">+</button></div>' +
+              '<span class="sub">' + (v == null ? '—' : esc(dinheiro(v, 2))) + '</span></div>';
+          }).join('');
+          geral += sub;
+          h += '<div class="orc-forn"><h3>' + esc(f) + '<span>' + (comPreco ? esc(dinheiro(sub, 2)) : 'sem preço') + '</span></h3>' + corpo + '</div>';
+        });
+        h += '<div class="orc-tot"><span>Total' + (semPreco ? ' parcial' : '') + '</span><b>' + esc(dinheiro(geral, 2)) + '</b></div>' +
+          (semPreco ? '<p class="vazio" style="margin-top:6px">' + semPreco + (semPreco > 1 ? ' itens estão' : ' item está') + ' sem preço e ficou fora da soma. O preço se cadastra no Catálogo de itens.</p>' : '') +
+          '<div class="acoes" style="margin-top:12px"><button type="button" class="btn" data-orc-envia>' + (navigator.share ? 'Enviar' : 'Copiar texto') + '</button>' +
+          '<button type="button" class="btn sec orc-limpa" data-orc-limpa>Limpar lista</button></div>';
+        b.innerHTML = h;
+        b._linhas = linhas;
+        ligar();
+      }
+      function muda(chave, qtd) {
+        var o = orcLe();
+        qtd = Math.max(0, Math.min(9999, Math.floor(Number(qtd) || 0)));
+        if (qtd > 0) o[chave] = qtd; else delete o[chave];
+        orcGrava(o);
+      }
+      function ligar() {
+        var q = b.querySelector('#orc-q');
+        if (q) q.addEventListener('input', function () {
+          ORC_BUSCA = q.value; var pos = q.selectionStart; desenha();
+          var n = b.querySelector('#orc-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }
+        });
+        Array.prototype.forEach.call(b.querySelectorAll('[data-orc-add]'), function (bt) {
+          bt.addEventListener('click', function () {
+            var ch = bt.getAttribute('data-orc-add'), it = porChave[ch];
+            muda(ch, (orcLe()[ch] || 0) + (it && it.falta ? it.falta : 1));
+            ORC_BUSCA = ''; desenha();
+          });
+        });
+        var sg = b.querySelector('[data-orc-sug]');
+        if (sg) sg.addEventListener('click', function () {
+          itens.forEach(function (i) { if (i.falta > 0 && !(orcLe()[i.cod] > 0)) muda(i.cod, i.falta); });
+          desenha();
+        });
+        Array.prototype.forEach.call(b.querySelectorAll('[data-orc-mais]'), function (bt) {
+          bt.addEventListener('click', function () { var ch = bt.getAttribute('data-orc-mais'); muda(ch, (orcLe()[ch] || 0) + 1); desenha(); });
+        });
+        Array.prototype.forEach.call(b.querySelectorAll('[data-orc-mm]'), function (bt) {
+          bt.addEventListener('click', function () { var ch = bt.getAttribute('data-orc-mm'); muda(ch, (orcLe()[ch] || 0) - 1); desenha(); });
+        });
+        Array.prototype.forEach.call(b.querySelectorAll('[data-orc-n]'), function (inp) {
+          inp.addEventListener('change', function () { muda(inp.getAttribute('data-orc-n'), inp.value); desenha(); });
+        });
+        var lp = b.querySelector('[data-orc-limpa]');
+        if (lp) lp.addEventListener('click', function () {
+          if (!confirm('Limpar a lista inteira?')) return;
+          orcGrava({}); desenha();
+        });
+        var en = b.querySelector('[data-orc-envia]');
+        if (en) en.addEventListener('click', function () {
+          var t = orcTexto(b._linhas || []);
+          if (navigator.share) { navigator.share({ title: 'Orçamento de compra · Bento', text: t }).catch(function () {}); return; }
+          var feito = function () { toast('Texto copiado.'); };
+          if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(feito, function () { toast('Não consegui copiar.'); });
+          else toast('Não consegui copiar neste aparelho.');
+        });
+      }
+      desenha();
+    });
+  };
+
   // --- Conteúdo (24/11/2026) ---------------------------------------------------
   // Material de estudo do site, embutido pelo gera.py: glossário do bar, agenda
   // de treinamentos e os vídeos de como usar. Para garçom e equipe de bar.
@@ -2287,7 +2476,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'kcrscmbdadjm';
+  var APP_BUILD = 'qmskrsbfajng';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -2440,9 +2629,10 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       '<p class="comp-txt">' + esc(NOME[nr]) + (CTX.como ? ' · vendo como ' + esc(NOME[CTX.nivel]) : '') + '</p><div class="conta-l">';
     atalhos.forEach(function (n) { h += '<a href="#/' + n.id + '">' + ic(n.icone, 20) + '<span>' + esc(n.rotulo) + '</span></a>'; });
     if (pode('inventario.catalogo')) h += '<a href="#/catalogo">' + ic('list', 20) + '<span>Catálogo de itens</span></a>';
+    if (pode('inventario.orcamento')) h += '<a href="#/orcamento">' + ic('caixa', 20) + '<span>Orçamento de compra</span></a>';
     if (pode('acessos.uso')) h += '<a href="#/uso">' + ic('grafico', 20) + '<span>Uso do app</span></a>';
     if (pode('acessos.correcoes')) h += '<a href="#/correcoes">' + ic('alerta', 20) + '<span>Avisos de erro' + (CTX.correcoes_pendentes ? ' · ' + CTX.correcoes_pendentes + (CTX.correcoes_pendentes > 1 ? ' pendentes' : ' pendente') : '') + '</span></a>';
-    if (atalhos.length || pode('inventario.catalogo') || pode('acessos.uso') || pode('acessos.correcoes')) h += '<hr>';
+    if (atalhos.length || pode('inventario.catalogo') || pode('inventario.orcamento') || pode('acessos.uso') || pode('acessos.correcoes')) h += '<hr>';
     h += '<button type="button" data-atualiza-app>' + ic('relogio', 20) + '<span>Atualizar o app</span></button>';
     h += '<button type="button" data-novidades>' + ic('estrela', 20) + '<span>Novidades do app</span></button>';
     if (pode('chat.avisar_erro')) h += '<button type="button" data-erro-app>' + ic('alerta', 20) + '<span>Avisar um erro no app</span></button>';
@@ -2470,6 +2660,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // com id maior que o anterior (data + letra). `tela` ou `pode` limitam a quem
   // tem aquela tela ou permissão.
   var NOVIDADES = [
+    { id: '2026-11-27g', t: 'Orçamento de compra', d: 'Na sua conta, Orçamento de compra: busque itens dos catálogos (insumos, copos, utensílios e equipamentos), ajuste as quantidades e veja o total por fornecedor. Os copos abaixo do par já vêm sugeridos. Dá para enviar a lista em texto.', pode: 'inventario.orcamento' },
     { id: '2026-11-27f', t: 'Trocar para o computador', d: 'O ícone de computador no alto da tela abre o site completo, com o mesmo acesso. No site, o botão Celular volta para cá.' },
     { id: '2026-11-27e', t: 'Escala da equipe', d: 'O ícone de calendário no topo abre a Escala. Ela começa nos seus dias, e a aba Equipe mostra quem trabalha em cada turno e quem está de folga nos próximos 7 dias.', tela: 'escala' },
     { id: '2026-11-27d', t: 'Novo nome: Site mobile Bento', d: 'O app novo deixou de ser piloto: agora é o Site mobile do Bento, a versão do site feita para o celular.' },
@@ -4088,7 +4279,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     return 'há ' + n + ' dias (' + dataBr(dia) + ')';
   }
   var USO_TELA = { chat: 'chat', marketing: 'marketing', turno: 'rotina', performance: 'performance', inventario: 'controle', eventos: 'eventos',
-    escala: 'escala', fichas: 'fichas', conteudo: 'conteúdo', acessos: 'acessos', catalogo: 'catálogo', uso: 'uso', correcoes: 'avisos de erro', outra: 'outra' };
+    escala: 'escala', fichas: 'fichas', conteudo: 'conteúdo', acessos: 'acessos', catalogo: 'catálogo', orcamento: 'orçamento', uso: 'uso', correcoes: 'avisos de erro', outra: 'outra' };
   TELAS.uso = function (c) {
     topo(c, 'Uso do app', 'Quem abre o app, quando e por quanto tempo');
     var dias = Number(ls('app_piloto_uso_dias')) || 30;
