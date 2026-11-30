@@ -779,6 +779,9 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
 .ch-bot button{border:1px solid var(--acento);color:var(--acento-tx);border-radius:999px;padding:8px 14px;font-size:14px}
 .ch-bot button.esc{background:var(--acento-bg);font-weight:600}
 .ch-bot button[disabled]:not(.esc){opacity:.35;cursor:default}
+.ch-num{align-items:center}
+.ch-num input{width:96px;border:1px solid var(--acento);border-radius:999px;padding:8px 14px;font-size:16px;background:var(--sup);color:var(--tx)}
+.ch-bot a.ir{display:inline-block;border:1px solid var(--acento);color:var(--acento-tx);border-radius:999px;padding:8px 14px;font-size:14px;text-decoration:none}
 .ch-fim{align-self:center;text-align:center;font-size:12.5px;color:var(--tx3);margin:8px 0 2px;max-width:320px}
 .ch-in{position:sticky;bottom:0;display:flex;gap:8px;align-items:flex-end;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--sup);border-top:1px solid var(--linha)}
 .ch-in textarea{flex:1;resize:none;min-height:42px;max-height:120px;padding:10px 14px;border-radius:21px;border:1px solid var(--linha);background:var(--bg);color:var(--tx);font:inherit;font-size:16px}
@@ -2969,7 +2972,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'qrrmfajgnphj';
+  var APP_BUILD = 'bbpepgdeajqh';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -3152,6 +3155,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // com id maior que o anterior (data + letra). `tela` ou `pode` limitam a quem
   // tem aquela tela ou permissão.
   var NOVIDADES = [
+    { id: '2026-11-30c', t: 'Chat mais esperto', d: 'O ? do chat lembra a conversa do dia e sabe o seu turno. No ! , um pedido de copos ganha perguntas: qual copo, quantos e por quê. O chat confere com a última contagem e avisa quando o pedido parece maior do que o necessário. Você sempre pode enviar mesmo assim.', tela: 'chat' },
     { id: '2026-11-30b', t: 'Receitas e Turno', d: 'As Fichas técnicas agora se chamam Receitas e ficam no primeiro botão da barra de baixo. A Rotina voltou a se chamar Turno.', tela: 'fichas' },
     { id: '2026-11-30a', t: 'Orçamento como loja', d: 'Em Reposições, o orçamento agora se monta como numa loja: cartões com foto, preço e Adicionar, separados em Sugestões, Copos e taças, Utensílios e Insumos, e o carrinho com o total. Ao concluir, o pedido sai em PDF, em planilha do Excel ou em texto para o WhatsApp.', tela: 'reposicoes', pode: 'reposicoes.orcamentos' },
     { id: '2026-11-29a', t: 'Reposições', d: 'Nova tela no rodapé: Reposições. Em cima, a tabela do que repor (copos abaixo do par pela última contagem e utensílios abaixo do lastro). Para a administração, os orçamentos de compra agora ficam guardados: crie um, ajuste as quantidades, marque como enviado ou comprado e abra de qualquer aparelho.', tela: 'reposicoes' },
@@ -5737,7 +5741,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
 
   function avisoFluxo(c, completo, texto, volta, box) {
     var lista = c.querySelector('#ch-msgs');
-    var A = { setor: null, cat: null, urg: null, setores: [], urgs: {}, dicas: null, cancelado: false };
+    var A = { setor: null, cat: null, urg: null, setores: [], urgs: {}, dicas: null, cancelado: false, semDicas: false };
     // Enquanto o aviso não sai, o lugar dos dois botões vira "Cancelar": antes
     // não havia como desistir no meio sem sair da tela.
     box.innerHTML = '<div class="ch-cancela"><button type="button" class="btn sec">Cancelar aviso</button></div>';
@@ -5790,14 +5794,150 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
         return volta();
       }
       var st = setorDe(d.setor), ct = catDe(st, d.categoria);
-      if (!st || !ct) { pensa.innerHTML = 'Para qual setor é?'; return escolheSetor(); }
-      pensa.innerHTML = 'Entendi como <b>' + esc(st.label) + ' · ' + esc(ct.label) + '</b>. Está certo?';
+      // Pedido de copo (30/11/2026, PLANO_CEREBRO_CONVERSA_BENTO): antes do
+      // setor, o chat pergunta qual, quantos e por quê, e confere com a
+      // contagem. Quem decide é o worker (/api/chat/aviso/copos).
+      if (d.copos) {
+        pensa.innerHTML = 'Vamos acertar o pedido de copos.';
+        return coposFluxo(d.copos, function (final) {
+          if (final) {
+            texto = final;
+            A.semDicas = true;
+            site('Vou mandar assim: <b>' + esc(final) + '</b>');
+            var sr = setorDe('compras_insumos'), cr = catDe(sr, 'reposicao');
+            if (sr && cr) { st = sr; ct = cr; }
+          }
+          confirmaSetor(st, ct, site(''));
+        });
+      }
+      confirmaSetor(st, ct, pensa);
+    });
+
+    function confirmaSetor(st, ct, el) {
+      if (!st || !ct) { el.innerHTML = 'Para qual setor é?'; return escolheSetor(); }
+      el.innerHTML = 'Entendi como <b>' + esc(st.label) + ' · ' + esc(ct.label) + '</b>. Está certo?';
       chips([['s', 'Sim'], ['o', 'Outro setor']], function (v) {
         if (v === 's') { A.setor = st.slug; A.cat = ct.slug; return urgencia(); }
         site('Para qual setor é?');
         escolheSetor();
       });
-    });
+    }
+
+    // Número dentro da conversa: botões com os prováveis e "Outro número".
+    function numero(ops, cb) {
+      function campo() {
+        var el = add('<div class="ch-bot fluxo ch-num"><input type="number" inputmode="numeric" min="0" max="500" aria-label="Quantidade">' +
+          '<button type="button">OK</button></div>');
+        var i = el.querySelector('input'), b = el.querySelector('button');
+        function ok() {
+          if (A.cancelado) return;
+          var n = parseInt(i.value, 10);
+          if (!(n >= 0 && n <= 500)) { i.focus(); return; }
+          i.disabled = true; b.disabled = true; b.classList.add('esc');
+          cb(n);
+        }
+        b.addEventListener('click', ok);
+        i.addEventListener('keydown', function (e) { if (e.key === 'Enter') ok(); });
+        i.focus();
+      }
+      if (!ops.length) return campo();
+      chips(ops.map(function (n) { return [String(n), String(n)]; }).concat([['__o', 'Outro número']]), function (v) {
+        if (v === '__o') return campo();
+        cb(Number(v));
+      });
+    }
+
+    function coposFluxo(cp, segue) {
+      var MOT = { quebrou: 'Quebraram', sumiu: 'Faltando no turno', evento: 'É para evento', outro: 'Outro motivo' };
+      var C = { item: cp.item, qtd: cp.quantidade, motivo: null, contado: null, forcar: false, rodadas: 0 };
+      var itens = cp.itens || [];
+      function doItem() { return itens.filter(function (i) { return i.nome === C.item; })[0] || null; }
+      function qual() {
+        if (C.item) return quantos();
+        if (!itens.length) return segue(null); // sem contagem: segue o aviso como está
+        site('Qual copo?');
+        var ops = itens.slice(0, 7).map(function (i) { return [i.nome, i.nome]; });
+        ops.push(['__out', 'Outro']);
+        chips(ops, function (v) {
+          if (v === '__out') return segue(null);
+          C.item = v; quantos();
+        });
+      }
+      function quantos() {
+        if (C.qtd) return motivo();
+        var it = doItem(), sug = [];
+        if (it && it.falta > 0) sug.push(it.falta);
+        [6, 12, 24].forEach(function (n) { if (sug.indexOf(n) < 0) sug.push(n); });
+        site('Quantos ' + esc(C.item) + '?' + (it && it.falta > 0 ? ' Pela última contagem faltam ' + it.falta + ' para o par.' : ''));
+        numero(sug.slice(0, 4), function (n) {
+          if (n < 1) { site('Precisa de pelo menos 1.'); return quantos(); }
+          C.qtd = n; motivo();
+        });
+      }
+      function motivo() {
+        site('O que aconteceu?');
+        chips(Object.keys(MOT).map(function (k) { return [k, MOT[k]]; }), function (v) { C.motivo = v; confere(false); });
+      }
+      function confere(fresco) {
+        var esp = site('<span class="pensa">Conferindo com a contagem…</span>');
+        api('/api/chat/aviso/copos', { metodo: 'POST', corpo: { item: C.item, quantidade: C.qtd, motivo: C.motivo,
+          forcar: C.forcar, contado: C.contado, fresco: !!fresco } }).then(function (r) {
+          if (A.cancelado) return;
+          if (!r.ok) {
+            esp.innerHTML = 'Não consegui conferir agora. Sigo com o pedido.';
+            return segue('Reposição de copos: ' + C.qtd + ' × ' + C.item + '. Motivo: ' + (MOT[C.motivo] || '').toLowerCase() + '.');
+          }
+          var d = r.d;
+          if (d.veredito === 'ok') { esp.remove(); return segue(d.texto_pedido); }
+          // No máximo 3 rodadas de pergunta: na quarta, vai como está.
+          C.rodadas++;
+          if (C.rodadas > 3) { C.forcar = true; esp.remove(); return confere(false); }
+          esp.innerHTML = esc(d.texto);
+          if (d.veredito === 'questiona') {
+            var ops = [];
+            if (d.falta > 0 && d.falta < C.qtd) ops.push(['so', 'Pedir só ' + d.falta]);
+            ops.push(['giro', 'Estão sujos ou no salão']);
+            if (C.contado == null) ops.push(['contei', 'Contei agora e tem menos']);
+            ops.push(['forca', 'Enviar mesmo assim']);
+            chips(ops, function (v) {
+              if (v === 'so') { C.qtd = d.falta; return confere(false); }
+              if (v === 'giro') return giro();
+              if (v === 'contei') return contaAgora();
+              C.forcar = true; confere(false);
+            });
+          } else if (d.veredito === 'contar') {
+            chips([['contar', 'Contar agora'], ['forca', 'Enviar sem contar']], function (v) {
+              if (v === 'contar') return contaAgora();
+              C.forcar = true; confere(false);
+            });
+          } else if (d.veredito === 'registrar_quebra') {
+            if (pode('copos.quebra')) add('<div class="ch-bot fluxo"><a class="ir" href="' + esc(legado('quebras.html')) + '" target="_blank" rel="noopener">Registrar a quebra ›</a></div>');
+            chips([['feito', 'Já registrei'], ['forca', 'Enviar sem registrar']], function (v) {
+              if (v === 'feito') return confere(true);
+              C.forcar = true; confere(false);
+            });
+          } else { esp.remove(); segue(d.texto_pedido); }
+        });
+      }
+      function contaAgora() {
+        site('Quantos ' + esc(C.item) + ' tem agora no bar? Conta e me diz.');
+        numero([], function (n) { C.contado = n; confere(false); });
+      }
+      function giro() {
+        site('Então não falta copo, falta giro: pede para recolher as mesas e passa um lote na lava-louças.');
+        chips([['ok', 'Combinado, não precisa pedir'], ['forca', 'Enviar mesmo assim']], function (v) {
+          if (v === 'forca') { C.forcar = true; return confere(false); }
+          box.innerHTML = '';
+          api('/api/chat/aviso/evitado', { metodo: 'POST', corpo: { item: C.item, quantidade: C.qtd, motivo: 'giro' } }).then(function (r) {
+            site(r.ok && r.d.avisou_coordenacao
+              ? 'Nada foi para a Central. Como isso já aconteceu outra vez esta semana, avisei a coordenação sobre o giro de copos.'
+              : 'Nada foi para a Central.');
+            volta();
+          });
+        });
+      }
+      qual();
+    }
 
     function escolheSetor() {
       var ops = A.setores.map(function (s) { return [s.slug, s.label]; });
@@ -5823,6 +5963,8 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       });
     }
     function dicas() {
+      // Pedido de copo já conversado: as dicas genéricas não acrescentam nada.
+      if (A.semDicas) return envia();
       var esp = site('<span class="pensa">Só um instante…</span>');
       A.dicas.then(function (r) {
         if (A.cancelado) return;
