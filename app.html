@@ -338,14 +338,15 @@ a.linha .v::after,.linha.vai .v::after{content:"";display:inline-block;width:7px
 .tn-dia .data small{font-size:12px;color:var(--acento-tx);font-weight:600}
 .tn-dia .data .v{color:var(--tx3);font-size:12px}
 .tn-dia .seg button{padding:7px 11px;font-size:13px}
-.tn-idx{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
-.tn-idx::-webkit-scrollbar{display:none}
-.tn-idx button,.tn-idx label{flex-shrink:0;display:flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:17px;border:1px solid var(--linha);background:var(--sup);font-size:13px;font-weight:600;color:var(--tx)}
-.tn-idx i{width:8px;height:8px;border-radius:50%;display:block}
-.tn-idx small{font-size:12px;font-weight:500;color:var(--tx2)}
+.tn-idx{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.tn-idx button{min-width:0;min-height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 2px;border-radius:12px;border:1px solid var(--linha);background:var(--sup);color:var(--tx)}
+.tn-idx .nm{font-size:12px;letter-spacing:-.2px;font-weight:600;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tn-idx .ct{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--tx2);line-height:1}
+.tn-idx i{width:7px;height:7px;border-radius:50%;display:block}
 .tn-idx .ok{border-color:var(--verde);background:var(--verde-bg)}
-.tn-idx .ok small{color:var(--verde-tx);font-weight:700}
-.tn-idx label{font-weight:500}
+.tn-idx .ok .ct{color:var(--verde-tx);font-weight:700}
+@media (max-width:350px){.tn-idx .nm{font-size:11px}}
+.tn-tot label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--tx2);white-space:nowrap}
 .tn-tot{display:flex;align-items:center;gap:10px}
 .tn-tot .b{flex:1;height:6px;border-radius:3px;background:var(--linha)}
 .tn-tot .b>i{display:block;height:6px;border-radius:3px;background:var(--verde)}
@@ -2043,9 +2044,11 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     tnBarraDia(st, rcDiaDe(d), d);
     Array.prototype.forEach.call(st.querySelectorAll('.tn-idx,.tn-tot'), function (x) { x.remove(); });
     st.insertAdjacentHTML('beforeend', '<nav class="tn-idx" aria-label="Ir para o bloco">' + TN_BLOCOS.map(function (b) {
-      return '<button type="button" data-tn-ir="' + b.k + '"><i style="background:' + b.cor + '"></i>' + esc(b.curto) + '<small data-tn-ic="' + b.k + '"></small></button>';
-    }).join('') + (meus && meus.length ? '<label><input type="checkbox" id="so-meus"' + (soMeus ? ' checked' : '') + '> Só os meus</label>' : '') + '</nav>' +
-      (futuro ? '' : '<div class="tn-tot"><div class="b" role="progressbar" aria-valuemin="0"><i></i></div><span></span></div>'));
+      return '<button type="button" data-tn-ir="' + b.k + '"><span class="nm">' + esc(b.curto) + '</span>' +
+        '<span class="ct"><i style="background:' + b.cor + '"></i><span data-tn-ic="' + b.k + '"></span></span></button>';
+    }).join('') + '</nav>' +
+      (futuro ? '' : '<div class="tn-tot"><div class="b" role="progressbar" aria-valuemin="0"><i></i></div><span></span>' +
+        (meus && meus.length ? '<label><input type="checkbox" id="so-meus"' + (soMeus ? ' checked' : '') + '> Só os meus</label>' : '') + '</div>'));
     var cal = st.querySelector('.tn-cal');
     if (cal) st.appendChild(cal);
     Array.prototype.forEach.call(st.querySelectorAll('[data-turno]'), function (x) {
@@ -2083,8 +2086,9 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       var ic2 = st.querySelector('[data-tn-ic="' + b.k + '"]');
       if (ic2) {
         ic2.textContent = n ? f + '/' + n : '—';
-        ic2.parentNode.classList.toggle('ok', ok);
-        ic2.parentNode.setAttribute('aria-label', b.nome + ': ' + f + ' de ' + n + ' feitos');
+        var bt = ic2.closest('button');
+        bt.classList.toggle('ok', ok);
+        bt.setAttribute('aria-label', b.nome + ': ' + f + ' de ' + n + ' feitos');
       }
     });
     var tot = st.querySelector('.tn-tot');
@@ -2093,7 +2097,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     tot.querySelector('[role=progressbar]').setAttribute('aria-valuemax', String(tn));
     tot.querySelector('[role=progressbar]').setAttribute('aria-valuenow', String(tf));
     tot.querySelector('span').textContent = d && d.passado ? tf + (tf === 1 ? ' item marcado' : ' itens marcados') + ' no ' + TURNO_ROT[turnoSel].toLowerCase()
-      : tf + ' de ' + tn + ' itens do turno' + (soMeus && meusIds(d, turnoSel) ? ' (os seus)' : '');
+      : tf + ' de ' + tn + (soMeus && meusIds(d, turnoSel) ? ' seus itens' : ' itens do turno');
   }
 
   function item(id, titulo, feito, tags, podeMarcar) {
@@ -3167,7 +3171,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'ajhjhnspgfse';
+  var APP_BUILD = 'abcgppsbpbba';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
