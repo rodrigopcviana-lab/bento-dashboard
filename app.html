@@ -1470,7 +1470,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       // Versão para computador (27/11/2026): abre o site completo com a mesma
       // sessão (bento_sessao). Garçom e marketing não têm site para computador.
       (temSite ? '<span class="fx-pc" role="group" aria-label="Versão do site"><span class="on" aria-current="true">' + celSvg + 'Celular</span>' +
-        '<a href="index.html" aria-label="Abrir a versão para computador">' + pcSvg + 'PC</a></span>' : '') +
+        '<a href="index.html?versao=pc" aria-label="Abrir a versão para computador">' + pcSvg + 'PC</a></span>' : '') +
       '<button type="button" class="fx-sw" role="switch" aria-checked="false" aria-label="Tema escuro" data-tema-chave><span></span></button>' +
       '</span></span>' +
       '<span class="fx-dir ics">' +
@@ -1543,7 +1543,12 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     }).join('');
     bn.classList.toggle('muitas', bn.children.length > 6);
     bn.hidden = false;
-    Array.prototype.forEach.call(document.querySelectorAll('[data-tela]'), function (b) {
+    // Só os botões: o <body> também carrega data-tela (a tela aberta). Com o
+    // ouvinte nele, a prévia de outro nível regravava #/chat por cima de cada
+    // toque no rodapé (achado de 30/11/2026, aba Marketing sem abrir).
+    Array.prototype.forEach.call(document.querySelectorAll('button[data-tela]'), function (b) {
+      if (b._nav) return;
+      b._nav = 1;
       b.addEventListener('click', function () { location.hash = '#/' + b.getAttribute('data-tela'); });
     });
   }
@@ -1616,7 +1621,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       : /^#\/uso/.test(location.hash) && pode('acessos.uso') ? 'uso'
       : /^#\/correcoes/.test(location.hash) && pode('acessos.correcoes') ? 'correcoes'
       : /^#\/perfil/.test(location.hash) ? 'perfil' : /^#\/mapa/.test(location.hash) ? 'mapa' : telaAtual();
-    Array.prototype.forEach.call(document.querySelectorAll('[data-tela]'), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll('button[data-tela]'), function (b) {
       var on = b.getAttribute('data-tela') === id;
       b.classList.toggle('on', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -3177,7 +3182,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'kdambndhhsmq';
+  var APP_BUILD = 'pbjpnmgpnsjq';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -3364,6 +3369,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // com id maior que o anterior (data + letra). `tela` ou `pode` limitam a quem
   // tem aquela tela ou permissão.
   var NOVIDADES = [
+    { id: '2026-11-30f', t: 'No celular, a entrada abre aqui', d: 'Quem entra pela tela de senha no celular cai direto neste site mobile; pelo computador, no site completo. Tocou em PC na chave Celular | PC? O aparelho lembra e as próximas entradas abrem o site completo, até você tocar em Celular de novo.', niveis: ['equipe', 'maitres', 'admin'] },
     { id: '2026-11-30e', t: 'Turno em blocos', d: 'O Turno abre direto nas tarefas: Abertura, Produção do dia, Durante o serviço e Fechamento, cada um com o quanto falta. Toque num nome lá em cima para pular até o bloco. As setas trocam o dia; tocar na data abre a semana ou o mês. A periódica do dia aparece dentro do bloco dela, em âmbar, e o ! antes da tarefa marca o que é prioritário.', tela: 'turno' },
     { id: '2026-11-30d', t: 'Topo novo e Meu perfil', d: 'O alto da tela mudou. Toque no seu círculo (no canto de cima) ou na faixa do tempo para abrir Meu perfil: sua escala da semana, seu tempo no portal, quanto do portal você já conhece e as conquistas. A chave Celular | PC troca para o site completo, a chave ao lado liga o tema escuro, e o botão Compartilhar agora é a bola branca do canto de baixo.' },
     { id: '2026-11-30c', t: 'Chat mais esperto', d: 'O ? do chat lembra a conversa do dia e sabe o seu turno. No ! , um pedido de copos ganha perguntas: qual copo, quantos e por quê. O chat confere com a última contagem e avisa quando o pedido parece maior do que o necessário. Você sempre pode enviar mesmo assim.', tela: 'chat' },
@@ -3390,7 +3396,9 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   function novChave() { return 'bento_app_novidades:' + (CTX && (CTX.pessoa || CTX.nivel_real) || ''); }
   function novidadesPraMim() {
     var telas = (CTX && CTX.nav || []).map(function (n) { return n.id; });
-    return NOVIDADES.filter(function (n) { return (!n.tela || telas.indexOf(n.tela) >= 0) && (!n.pode || pode(n.pode)); });
+    return NOVIDADES.filter(function (n) {
+      return (!n.tela || telas.indexOf(n.tela) >= 0) && (!n.pode || pode(n.pode)) && (!n.niveis || n.niveis.indexOf(CTX.nivel_real) >= 0);
+    });
   }
   function mostraNovidades(todas) {
     if (!CTX) return;
