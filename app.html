@@ -506,6 +506,31 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .er-dlg .er-nota{margin:6px 0 0;font-size:12.5px;color:var(--tx3)}
 .fd-erro{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin-top:12px;padding:10px;border-radius:14px;border:1px dashed var(--linha);color:var(--tx2);font-size:14px;font-weight:500}
 .er-filtro{flex-wrap:wrap;overflow:visible;margin:0 0 6px}
+.vs-on{border:1.5px solid var(--acento)}
+.vs-lt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.vs-lt h2{margin:0}
+.btn.vs-mais,.vs-chega .btn.sec{background:none;border:1px solid var(--acento);color:var(--acento)}
+.vs-mais{padding:8px 14px;font-size:14px}
+.vs-meta{font-size:13.5px;color:var(--tx2);margin:2px 0 10px}
+.vs-chega{flex-wrap:wrap}
+.vs-c{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--tx2);margin:0 0 8px;min-width:0}
+.vs-c input,.vs-c select,.vs-c textarea,.vs-form>textarea{font:inherit;font-size:15px;color:var(--tx);background:var(--bg);border:1px solid var(--linha);border-radius:10px;padding:9px 10px;width:100%;box-sizing:border-box}
+.vs-form>textarea{margin-bottom:8px}
+.vs-l2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.vs-st{margin:0 0 6px}
+.vs-dia{margin:14px 0 0}
+.vs-cab{display:flex;flex-direction:column;gap:1px;padding:0 0 6px;border-bottom:1px solid var(--linha)}
+.vs-cab span{font-size:12.5px;color:var(--tx2)}
+.vs-d{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;padding:10px 0;border-bottom:1px solid var(--linha)}
+.vs-d>form{grid-column:1/-1}
+.vs-ck{width:28px;height:28px;margin-top:1px;border-radius:8px;border:2px solid var(--linha);background:none;color:#fff;font-weight:700;font-size:16px;line-height:1}
+.vs-d.ok .vs-ck{background:var(--verde);border-color:var(--verde)}
+.vs-d.ok .vs-tx>span{text-decoration:line-through;color:var(--tx2)}
+.vs-tx{display:flex;flex-direction:column;gap:3px;text-align:left;background:none;border:0;padding:0;font:inherit;color:var(--tx);min-width:0}
+.vs-tx>span{font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.vs-tx small{font-size:12.5px;color:var(--tx2)}
+.vs-nota{font-style:italic}
+.vs-apaga{color:var(--coral)}
 .cr-item{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--linha)}
 .er-filtro + .cr-item{border-top:0}
 .cr-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
@@ -805,6 +830,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .loja-tipos{margin:0 0 8px}.loja-tipos button{padding:7px 11px;font-size:12.5px}
 .loja-barra{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 10px;font-size:13px;color:var(--tx2)}
 .loja-barra label{display:flex;align-items:center;gap:6px}
+.loja-forn{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;color:var(--tx2)}
+.loja-forn select{flex:1;min-width:0;height:40px;padding:0 10px;font:inherit;font-size:14.5px;color:var(--tx);background:var(--bg);border:1px solid var(--linha);border-radius:10px}
+.loja-limpa{font:inherit;font-size:13px;color:var(--acento);text-decoration:underline;padding:0;background:none;border:0}
 .loja-barra select{height:36px;padding:0 8px;font:inherit;font-size:14px;color:var(--tx);background:var(--bg);border:1px solid var(--linha);border-radius:10px}
 .loja-sec{margin:16px 0 8px;font-family:var(--serif);font-size:18px}.loja-sec span{font-family:inherit;font-size:13px;color:var(--tx3);font-weight:400}
 .prod-un{display:block;font-weight:400;font-size:12px;color:var(--tx3)}
@@ -1633,6 +1661,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     var id = /^#\/catalogo/.test(location.hash) && pode('inventario.catalogo') ? 'catalogo'
       : /^#\/uso/.test(location.hash) && pode('acessos.uso') ? 'uso'
       : /^#\/correcoes/.test(location.hash) && pode('acessos.correcoes') ? 'correcoes'
+      : /^#\/visitas/.test(location.hash) && pode('visitas.registro') ? 'visitas'
       : /^#\/perfil/.test(location.hash) ? 'perfil' : /^#\/mapa/.test(location.hash) ? 'mapa' : telaAtual();
     Array.prototype.forEach.call(document.querySelectorAll('button[data-tela]'), function (b) {
       var on = b.getAttribute('data-tela') === id;
@@ -2855,6 +2884,15 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
           if (A.tipo && tipos.indexOf(A.tipo) < 0) A.tipo = null;
           if (A.tipo) lista_ = lista_.filter(function (i) { return (i.tipo || 'Outros') === A.tipo; });
         }
+        // Fornecedor (23/12/2026): Mercado Livre, Empório das Cozinhas... vem do
+        // cadastro de cada item; sem fornecedor fica como "Sem fornecedor definido".
+        var forns = [];
+        if (!q) {
+          lista_.forEach(function (i) { var f = i.fornecedor || 'Sem fornecedor definido'; if (forns.indexOf(f) < 0) forns.push(f); });
+          forns.sort(orcOrdemForn);
+          if (A.forn && forns.indexOf(A.forn) < 0) A.forn = null;
+          if (A.forn) lista_ = lista_.filter(function (i) { return (i.fornecedor || 'Sem fornecedor definido') === A.forn; });
+        }
         if (A.cat !== 'sug' || q) lista_ = lista_.slice().sort(function (x, y) {
           if (A.ordem !== 'nome') {
             // Sem preço vai por último nas duas ordens de preço.
@@ -2876,7 +2914,12 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
             return '<button type="button" data-loja-tipo="' + esc(t[0] || '') + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + esc(t[1]) + '</button>';
           }).join('') + '</div>';
         }
-        h += '<div class="loja-barra"><span>' + lista_.length + (lista_.length === 1 ? ' item' : ' itens') + (q ? ' encontrados' : '') + '</span>' +
+        if (forns.length > 1 || A.forn) h += '<label class="loja-forn">Fornecedor <select data-loja-forn aria-label="Fornecedor">' +
+          '<option value="">Todos os fornecedores</option>' + forns.map(function (f) {
+            return '<option value="' + esc(f) + '"' + (A.forn === f ? ' selected' : '') + '>' + esc(f) + '</option>';
+          }).join('') + '</select></label>';
+        h += '<div class="loja-barra"><span>' + lista_.length + (lista_.length === 1 ? ' item' : ' itens') + (q ? ' encontrados' : '') +
+          (A.forn ? ' · <button type="button" class="loja-limpa" data-loja-forn-limpa>limpar fornecedor</button>' : '') + '</span>' +
           (A.cat !== 'sug' || q ? '<label>Ordenar <select data-loja-ordem aria-label="Ordenar">' + LOJA_ORDENS.map(function (o) {
             return '<option value="' + o[0] + '"' + (A.ordem === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
           }).join('') + '</select></label>' : '') + '</div>';
@@ -3001,6 +3044,8 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
         todos('[data-loja-cat]', function (x) { x.addEventListener('click', function () { A.cat = x.getAttribute('data-loja-cat'); A.tipo = null; editor(); }); });
         todos('[data-loja-tipo]', function (x) { x.addEventListener('click', function () { A.tipo = x.getAttribute('data-loja-tipo') || null; editor(); }); });
         todos('[data-loja-ordem]', function (x) { x.addEventListener('change', function () { A.ordem = x.value; editor(); }); });
+        todos('[data-loja-forn]', function (x) { x.addEventListener('change', function () { A.forn = x.value || null; editor(); }); });
+        todos('[data-loja-forn-limpa]', function (x) { x.addEventListener('click', function () { A.forn = null; editor(); }); });
         var nm = b.querySelector('#rep-nome');
         if (nm) nm.addEventListener('input', function () {
           A.nome = nm.value; A.sujo = true;
@@ -3249,7 +3294,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'jmjnqebdfhgc';
+  var APP_BUILD = 'fgcfgrbeqqfh';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -3407,8 +3452,9 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     atalhos.forEach(function (n) { h += '<a href="#/' + n.id + '">' + ic(n.icone, 20) + '<span>' + esc(n.rotulo) + '</span></a>'; });
     if (pode('inventario.catalogo')) h += '<a href="#/catalogo">' + ic('list', 20) + '<span>Catálogo de itens</span></a>';
     if (pode('acessos.uso')) h += '<a href="#/uso">' + ic('grafico', 20) + '<span>Uso do app</span></a>';
+    if (pode('visitas.registro')) h += '<a href="#/visitas">' + ic('calendar', 20) + '<span>Minhas visitas</span></a>';
     if (pode('acessos.correcoes')) h += '<a href="#/correcoes">' + ic('alerta', 20) + '<span>Avisos de erro' + (CTX.correcoes_pendentes ? ' · ' + CTX.correcoes_pendentes + (CTX.correcoes_pendentes > 1 ? ' pendentes' : ' pendente') : '') + '</span></a>';
-    if (atalhos.length || pode('inventario.catalogo') || pode('acessos.uso') || pode('acessos.correcoes')) h += '<hr>';
+    if (atalhos.length || pode('inventario.catalogo') || pode('acessos.uso') || pode('acessos.correcoes') || pode('visitas.registro')) h += '<hr>';
     h += '<button type="button" data-atualiza-app>' + ic('relogio', 20) + '<span>Atualizar o app</span></button>';
     h += '<button type="button" data-novidades>' + ic('estrela', 20) + '<span>Novidades do app</span></button>';
     if (pode('chat.avisar_erro')) h += '<button type="button" data-erro-app>' + ic('alerta', 20) + '<span>Avisar um erro no app</span></button>';
@@ -3436,6 +3482,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // com id maior que o anterior (data + letra). `tela` ou `pode` limitam a quem
   // tem aquela tela ou permissão.
   var NOVIDADES = [
+    { id: '2026-12-23b', t: 'Filtro de fornecedor nas Reposições', d: 'Na loja do orçamento, escolha o fornecedor (Mercado Livre e os que estão no cadastro de cada item) para ver só o que se compra dele. No computador, a página Reposições faz o mesmo, com o mesmo orçamento.', tela: 'reposicoes', pode: 'reposicoes.orcamentos' },
     { id: '2026-12-23a', t: 'Loja de Reposições com tudo à vista', d: 'O orçamento agora abre com todos os itens, separados em Copos e taças, Utensílios e Insumos, como num site de compras. Dá para filtrar por seção e por tipo de copo e ordenar por nome ou preço. Os copos e taças favoritos do Mercado Livre entraram no catálogo, com foto, preço do kit e link do anúncio. As sugestões continuam lá, num filtro próprio.', tela: 'reposicoes', pode: 'reposicoes.orcamentos' },
     { id: '2026-11-30f', t: 'No celular, a entrada abre aqui', d: 'Quem entra pela tela de senha no celular cai direto neste site mobile; pelo computador, no site completo. Tocou em PC na chave Celular | PC? O aparelho lembra e as próximas entradas abrem o site completo, até você tocar em Celular de novo.', niveis: ['equipe', 'maitres', 'admin'] },
     { id: '2026-11-30e', t: 'Turno em blocos', d: 'O Turno abre direto nas tarefas: Abertura, Produção do dia, Durante o serviço e Fechamento, cada um com o quanto falta. Toque num nome lá em cima para pular até o bloco. As setas trocam o dia; tocar na data abre a semana ou o mês. A periódica do dia aparece dentro do bloco dela, em âmbar, e o ! antes da tarefa marca o que é prioritário.', tela: 'turno' },
@@ -4893,6 +4940,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   TELAS.acessos = function (c) {
     topo(c, 'Acessos', 'Quem vê o quê no app novo');
     if (pode('acessos.uso')) c.insertAdjacentHTML('beforeend', '<div class="blk"><a class="linha" href="#/uso"><span class="t">Uso do app<small>Quem abre, quando e por quanto tempo</small></span><span class="v"></span></a></div>');
+    if (pode('visitas.registro')) c.insertAdjacentHTML('beforeend', '<div class="blk"><a class="linha" href="#/visitas"><span class="t">Minhas visitas<small>Chegada, saída e as demandas de cada visita. Só você vê.</small></span><span class="v"></span></a></div>');
     if (pode('acessos.correcoes')) c.insertAdjacentHTML('beforeend', '<div class="blk"><a class="linha" href="#/correcoes"><span class="t">Avisos de erro<small>O que a equipe avisou que está errado. Nada muda sem você confirmar.</small></span><span class="v">' + (CTX.correcoes_pendentes ? '<span class="pill atencao">' + CTX.correcoes_pendentes + '</span>' : '') + '</span></a></div>');
     var t = CTX.tabela || [];
     var niveis = CTX.niveis || ['equipe', 'maitres', 'admin'];
@@ -4970,6 +5018,182 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   var ST_CORR = { pendente: ['Pendente', 'atencao'], aprovada: ['Aprovada', ''], recusada: ['Recusada', ''], corrigida: ['Corrigida', 'ok'] };
   var TELA_CORR = { chat: 'Pelo chat', ficha: 'Ficha', fichas: 'Receitas', performance: 'Ranking', eventos: 'Eventos', escala: 'Escala',
     turno: 'Turno', inventario: 'Controle', marketing: 'Marketing', conteudo: 'Conteúdo', acessos: 'Acessos' };
+  // --- Minhas visitas (23/12/2026, pedido do Rodrigo) -------------------------
+  // Registro das visitas dele ao Bento (chegada, saída) e as demandas que saem
+  // de cada uma (reunião com a equipe), para acompanhar o que está em aberto e
+  // o que foi feito. Só a pessoa dona: o worker confere em cada rota
+  // (veUsoApp). As demandas moram no D1, ligadas à data da visita: reunião sem
+  // chegada/saída anotadas aparece como "chegada e saída a confirmar".
+  var VS_ST = { a_fazer: ['A fazer', 'atencao'], a_confirmar: ['A confirmar', ''], feito: ['Feito', 'ok'] };
+  function vsHoje() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function vsIso(d) {
+    var o = -d.getTimezoneOffset(), sn = o >= 0 ? '+' : '-', a = Math.abs(o);
+    function z(n) { return ('0' + n).slice(-2); }
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':00' + sn + z(Math.floor(a / 60)) + ':' + z(a % 60);
+  }
+  function vsHora(iso) { if (!iso) return ''; var d = new Date(iso); return isNaN(d) ? '' : ('0' + d.getHours()).slice(-2) + 'h' + ('0' + d.getMinutes()).slice(-2); }
+  function vsDia(ymd) {
+    var d = new Date(ymd + 'T12:00:00');
+    return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()] + ', ' + ymd.slice(8, 10) + '/' + ymd.slice(5, 7) + (ymd.slice(0, 4) !== String(new Date().getFullYear()) ? '/' + ymd.slice(2, 4) : '');
+  }
+  TELAS.visitas = function (c) {
+    topo(c, 'Minhas visitas', 'Chegada, saída e o que ficou combinado em cada visita. Só você vê.');
+    var filtro = ls('app_vs_filtro');
+    if (['aberto', 'feito', 'todas'].indexOf(filtro) < 0) filtro = 'aberto';
+    var bV = bloco(c), bL = bloco(c), bN = bloco(c);
+    Promise.all([api('/api/visitas'), api('/api/visitas/demandas')]).then(function (rs) {
+      var rv = rs[0], rd = rs[1];
+      if (!rd.ok) { falhou(bL, 'Demandas das visitas', rd); bV.remove(); bN.remove(); return; }
+      var aberta = rv.ok ? rv.d.aberta : null, visitas = rv.ok ? (rv.d.visitas || []) : [];
+      var dem = rd.d.demandas || [];
+      if (!rv.ok) bV.innerHTML = '<h2>Visita de hoje</h2><p class="vazio">' + esc(rv.status === 0 ? 'Sem conexão agora.' : (rv.d && rv.d.erro) || 'Não consegui ler o registro de visitas.') + '</p>';
+      else if (aberta) {
+        bV.classList.add('vs-on');
+        var agoraHm = ('0' + new Date().getHours()).slice(-2) + ':' + ('0' + new Date().getMinutes()).slice(-2);
+        bV.innerHTML = '<h2>Visita em andamento</h2><p class="vs-meta">' + esc(vsDia(aberta.data)) + ' · ' + esc(aberta.tipo) + ' · chegou às ' + esc(vsHora(aberta.chegada)) + '</p>' +
+          '<label class="vs-c">Saída<input type="time" id="vs-saida" value="' + agoraHm + '"></label>' +
+          '<label class="vs-c">Observações da visita<textarea id="vs-obs" rows="2" maxlength="4000">' + esc(aberta.observacoes || '') + '</textarea></label>' +
+          '<div class="acoes"><button type="button" class="btn" data-vs-enc>Encerrar visita</button></div>';
+      } else {
+        bV.innerHTML = '<h2>Visita de hoje</h2><p class="vs-meta">Nenhuma visita aberta.</p><div class="acoes vs-chega">' +
+          '<button type="button" class="btn" data-vs-chega="Presencial">Cheguei no Bento</button><button type="button" class="btn sec" data-vs-chega="Videochamada">Videochamada</button></div>';
+      }
+      var grupos = [];
+      dem.forEach(function (d) { if (d.grupo && grupos.indexOf(d.grupo) < 0) grupos.push(d.grupo); });
+      var dataPadrao = aberta ? aberta.data : vsHoje();
+      bN.innerHTML = '<h2>Nova demanda</h2><form class="vs-form" data-vs-nova>' +
+        '<textarea name="texto" rows="2" maxlength="600" placeholder="O que ficou combinado" required></textarea>' +
+        '<div class="vs-l2"><label class="vs-c">Visita de<input type="date" name="data" value="' + dataPadrao + '"></label>' +
+        '<label class="vs-c">Assunto<input name="grupo" list="vs-grupos" maxlength="60" placeholder="Rotina, compras…"></label></div>' +
+        '<datalist id="vs-grupos">' + grupos.map(function (g) { return '<option value="' + esc(g) + '">'; }).join('') + '</datalist>' +
+        '<div class="chips vs-st" role="group" aria-label="Situação"><button type="button" class="on" data-vs-nst="a_fazer" aria-pressed="true">A fazer</button><button type="button" data-vs-nst="a_confirmar" aria-pressed="false">A confirmar</button></div>' +
+        '<div class="acoes"><button type="submit" class="btn">Adicionar</button></div></form>';
+      var cont = { aberto: 0, feito: 0, todas: dem.length };
+      dem.forEach(function (d) { if (d.status === 'feito') cont.feito++; else cont.aberto++; });
+      var todasV = visitas.concat(aberta ? [aberta] : []);
+      var datas = [];
+      dem.forEach(function (d) { if (datas.indexOf(d.visita_data) < 0) datas.push(d.visita_data); });
+      todasV.forEach(function (v) { if (v.data && datas.indexOf(v.data) < 0) datas.push(v.data); });
+      datas.sort().reverse();
+      var porDia = {};
+      todasV.forEach(function (v) { (porDia[v.data] = porDia[v.data] || []).push(v); });
+      var h = '<div class="vs-lt"><h2>Demandas</h2><button type="button" class="btn sec vs-mais" data-vs-nova-ir>+ Nova demanda</button></div>' +
+        '<div class="chips" role="group" aria-label="Filtro">' + [['aberto', 'Em aberto'], ['feito', 'Feitas'], ['todas', 'Todas']].map(function (x) {
+        return '<button type="button" data-vs-f="' + x[0] + '" class="' + (filtro === x[0] ? 'on' : '') + '" aria-pressed="' + (filtro === x[0]) + '">' + x[1] + ' · ' + cont[x[0]] + '</button>';
+      }).join('') + '</div>';
+      var algum = false;
+      datas.forEach(function (dt) {
+        var ds = dem.filter(function (d) { return d.visita_data === dt && (filtro === 'todas' || (filtro === 'feito') === (d.status === 'feito')); });
+        var vs = porDia[dt] || [];
+        if (!ds.length && filtro !== 'todas') return;
+        algum = true;
+        var hora = vs.length ? vs.map(function (v) { return v.tipo + ' · ' + vsHora(v.chegada) + (v.saida ? '–' + vsHora(v.saida) : v.status === 'Em andamento' ? ' (em andamento)' : ''); }).join(' · ') : 'chegada e saída a confirmar';
+        var tot = dem.filter(function (d) { return d.visita_data === dt; }), feitas = tot.filter(function (d) { return d.status === 'feito'; }).length;
+        h += '<div class="vs-dia"><div class="vs-cab"><b>Visita de ' + esc(vsDia(dt)) + '</b><span>' + esc(hora) + (tot.length ? ' · ' + feitas + ' de ' + tot.length + ' feitas' : '') + '</span></div>' +
+          (ds.length ? ds.map(function (d) {
+            var st = VS_ST[d.status] || [d.status, ''];
+            return '<div class="vs-d' + (d.status === 'feito' ? ' ok' : '') + '">' +
+              '<button type="button" class="vs-ck" data-vs-ck="' + d.id + '" aria-label="' + (d.status === 'feito' ? 'Reabrir' : 'Marcar como feita') + '">' + (d.status === 'feito' ? '✓' : '') + '</button>' +
+              '<button type="button" class="vs-tx" data-vs-ed="' + d.id + '"><span>' + esc(d.texto) + '</span>' +
+              ((d.grupo || d.status !== 'a_fazer') ? '<small>' + (d.grupo ? esc(d.grupo) : '') + (d.status !== 'a_fazer' ? ' <span class="pill ' + st[1] + '">' + st[0] + '</span>' : '') + '</small>' : '') +
+              (d.nota ? '<small class="vs-nota">' + esc(d.nota) + '</small>' : '') + '</button></div>';
+          }).join('') : '<p class="vazio">Nenhuma demanda nesta visita.</p>') + '</div>';
+      });
+      if (!algum) h += '<p class="vazio">' + (filtro === 'aberto' ? 'Nada em aberto.' : 'Nada aqui ainda.') + '</p>';
+      bL.innerHTML = h;
+
+      function salva(corpo, ok) {
+        return api('/api/visitas/demanda', { metodo: 'POST', corpo: corpo }).then(function (r) {
+          if (!r.ok) { toast(r.status === 0 ? 'Sem conexão agora. Nada foi salvo.' : (r.d && r.d.erro) || 'Não consegui salvar.'); return false; }
+          if (ok) toast(ok);
+          vai(); return true;
+        });
+      }
+      function acha(id) { return dem.filter(function (z) { return String(z.id) === String(id); })[0]; }
+      bL.querySelector('[data-vs-nova-ir]').addEventListener('click', function () {
+        bN.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(function () { bN.querySelector('textarea').focus(); }, 350);
+      });
+      Array.prototype.forEach.call(bL.querySelectorAll('[data-vs-f]'), function (x) {
+        x.addEventListener('click', function () { lsPoe('app_vs_filtro', x.getAttribute('data-vs-f')); vai(); });
+      });
+      Array.prototype.forEach.call(bL.querySelectorAll('[data-vs-ck]'), function (x) {
+        x.addEventListener('click', function () {
+          var d = acha(x.getAttribute('data-vs-ck'));
+          x.disabled = true;
+          salva({ id: d.id, status: d.status === 'feito' ? 'a_fazer' : 'feito' }, d.status === 'feito' ? 'Reaberta.' : 'Feita.')
+            .then(function (ok) { if (!ok) x.disabled = false; });
+        });
+      });
+      Array.prototype.forEach.call(bL.querySelectorAll('[data-vs-ed]'), function (x) {
+        x.addEventListener('click', function () {
+          var d = acha(x.getAttribute('data-vs-ed'));
+          var box = x.parentNode;
+          if (box.querySelector('form')) return;
+          box.insertAdjacentHTML('beforeend', '<form class="vs-form vs-ed">' +
+            '<textarea name="texto" rows="3" maxlength="600" required>' + esc(d.texto) + '</textarea>' +
+            '<div class="vs-l2"><label class="vs-c">Visita de<input type="date" name="data" value="' + esc(d.visita_data) + '"></label>' +
+            '<label class="vs-c">Assunto<input name="grupo" list="vs-grupos" maxlength="60" value="' + esc(d.grupo || '') + '"></label></div>' +
+            '<label class="vs-c">Situação<select name="status">' + Object.keys(VS_ST).map(function (k) { return '<option value="' + k + '"' + (d.status === k ? ' selected' : '') + '>' + VS_ST[k][0] + '</option>'; }).join('') + '</select></label>' +
+            '<label class="vs-c">Nota<textarea name="nota" rows="2" maxlength="1000" placeholder="O que falta, quem resolve, prazo…">' + esc(d.nota || '') + '</textarea></label>' +
+            '<div class="acoes"><button type="submit" class="btn">Salvar</button><button type="button" class="btn sec" data-vs-x>Cancelar</button><button type="button" class="btn sec vs-apaga" data-vs-ap>Apagar</button></div></form>');
+          var f = box.querySelector('form');
+          f.querySelector('textarea').focus();
+          f.querySelector('[data-vs-x]').addEventListener('click', function () { f.remove(); });
+          f.querySelector('[data-vs-ap]').addEventListener('click', function () {
+            if (!confirm('Apagar esta demanda? Não dá para desfazer.')) return;
+            api('/api/visitas/demanda/apagar', { metodo: 'POST', corpo: { id: d.id } }).then(function (r) {
+              if (!r.ok) { toast((r.d && r.d.erro) || 'Não consegui apagar.'); return; }
+              toast('Apagada.'); vai();
+            });
+          });
+          f.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            f.querySelector('[type=submit]').disabled = true;
+            salva({ id: d.id, texto: f.texto.value, visita_data: f.data.value, grupo: f.grupo.value, status: f.status.value, nota: f.nota.value }, 'Salvo.')
+              .then(function (ok) { if (!ok) f.querySelector('[type=submit]').disabled = false; });
+          });
+        });
+      });
+      var fn = bN.querySelector('[data-vs-nova]'), nst = 'a_fazer';
+      Array.prototype.forEach.call(fn.querySelectorAll('[data-vs-nst]'), function (x) {
+        x.addEventListener('click', function () {
+          nst = x.getAttribute('data-vs-nst');
+          Array.prototype.forEach.call(fn.querySelectorAll('[data-vs-nst]'), function (y) { var on = y === x; y.classList.toggle('on', on); y.setAttribute('aria-pressed', String(on)); });
+        });
+      });
+      fn.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        if (!fn.texto.value.trim()) return;
+        var vi = (porDia[fn.data.value] || [])[0];
+        fn.querySelector('[type=submit]').disabled = true;
+        salva({ visita_data: fn.data.value, visita: (vi && vi.chave) || '', texto: fn.texto.value, grupo: fn.grupo.value, status: nst }, 'Demanda adicionada.')
+          .then(function (ok) { if (!ok) fn.querySelector('[type=submit]').disabled = false; });
+      });
+      Array.prototype.forEach.call(bV.querySelectorAll('[data-vs-chega]'), function (x) {
+        x.addEventListener('click', function () {
+          x.disabled = true;
+          var agora = new Date();
+          api('/api/visita', { metodo: 'POST', corpo: { tipo: x.getAttribute('data-vs-chega'), chegada: vsIso(agora), data: vsHoje() } }).then(function (r) {
+            if (!r.ok) { x.disabled = false; toast(r.status === 0 ? 'Sem conexão agora.' : (r.d && r.d.erro) || 'Não consegui abrir a visita.'); return; }
+            toast('Chegada às ' + vsHora(agora.toISOString()) + '.'); vai();
+          });
+        });
+      });
+      var enc = bV.querySelector('[data-vs-enc]');
+      if (enc) enc.addEventListener('click', function () {
+        var hm = $('vs-saida').value.split(':'), s2 = new Date();
+        if (hm.length === 2) s2.setHours(Number(hm[0]), Number(hm[1]), 0, 0);
+        if (s2 < new Date(aberta.chegada)) s2 = new Date(s2.getTime() + 864e5);
+        enc.disabled = true;
+        api('/api/visita/' + encodeURIComponent(aberta.chave), { metodo: 'PATCH', corpo: { encerrar: true, saida: vsIso(s2), observacoes: $('vs-obs').value } }).then(function (r) {
+          if (!r.ok) { enc.disabled = false; toast(r.status === 0 ? 'Sem conexão agora.' : (r.d && r.d.erro) || 'Não consegui encerrar.'); return; }
+          toast('Visita encerrada.'); vai();
+        });
+      });
+    });
+  };
+
   TELAS.correcoes = function (c) {
     topo(c, 'Avisos de erro', 'O que a equipe avisou que está errado. Nada muda sem você confirmar.');
     var filtro = ls('app_piloto_corr_filtro');

@@ -445,7 +445,7 @@ window.carregaProtegidoJSON = function (chave, callback, onErro) {
   };
 })();</script>
 
-<h1><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg> Registro de visitas</h1><p class="sub">O registro das suas idas ao Bento — chegada, saída, o que foi feito e o que foi consumido. Só a Administração vê esta página.</p>
+<h1><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg> Registro de visitas</h1><p class="sub">O registro das suas idas ao Bento — chegada, saída, o que foi feito, o que foi consumido e as demandas de cada visita. Só você vê esta página.</p>
 <style>
   .rv-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
              gap: 10px; margin-bottom: 22px; }
@@ -515,7 +515,48 @@ window.carregaProtegidoJSON = function (chave, callback, onErro) {
     .rv-tr.cab { display: none; }
   }
 </style>
-<div class="rv-kpis" id="rv-kpis"></div><div id="rv-palco"><p class="sub">Carregando…</p></div><h2>Histórico</h2><div id="rv-hist"></div>
+<div class="rv-kpis" id="rv-kpis"></div><div id="rv-palco"><p class="sub">Carregando…</p></div>
+<style>
+  .vd-nova { display: grid; grid-template-columns: minmax(0, 1fr) 150px 170px auto auto; gap: 8px; align-items: end;
+             padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); margin-bottom: 12px; }
+  .vd-nova label, .vd-ed label { display: grid; gap: 3px; font-size: 12px; color: var(--text-2); min-width: 0; }
+  .vd-nova input, .vd-nova select, .vd-ed input, .vd-ed select, .vd-ed textarea {
+    font: inherit; font-size: 14.5px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--card-2); color: var(--text); min-width: 0; width: 100%; box-sizing: border-box; }
+  .vd-btn { font: inherit; font-weight: 700; font-size: 14px; padding: 9px 14px; border: 0; border-radius: 10px;
+            background: var(--ambar); color: var(--bg); cursor: pointer; white-space: nowrap; }
+  .vd-btn.sec { background: none; border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+  .vd-btn.apaga { color: var(--coral); }
+  .vd-btn:disabled { opacity: .6; }
+  .vd-filtro { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .vd-dia { border: 1px solid var(--border); border-radius: 12px; background: var(--card); margin: 10px 0; overflow: hidden; }
+  .vd-cab { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  .vd-cab span { font-size: 12.5px; color: var(--text-2); }
+  .vd-l { display: grid; grid-template-columns: 30px minmax(0, 1fr) 160px 130px; gap: 10px; align-items: start; padding: 9px 12px; border-top: 1px solid var(--border); }
+  .vd-l:first-of-type { border-top: none; }
+  .vd-ck { width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--border); background: none; color: #fff; font-weight: 700; cursor: pointer; padding: 0; line-height: 1; }
+  .vd-l.ok .vd-ck { background: var(--verde); border-color: var(--verde); }
+  .vd-l.ok .vd-tx b { text-decoration: line-through; color: var(--text-2); font-weight: 500; }
+  .vd-tx { display: grid; gap: 2px; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--text); cursor: pointer; min-width: 0; }
+  .vd-tx b { font-weight: 500; font-size: 14.5px; overflow-wrap: anywhere; }
+  .vd-tx small { color: var(--text-3); font-size: 12.5px; font-style: italic; }
+  .vd-gr { font-size: 13px; color: var(--text-2); }
+  .vd-st { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; justify-self: start; }
+  .vd-st.a_fazer { background: var(--ambar-bg, rgba(212,167,90,.18)); color: var(--ambar); }
+  .vd-st.a_confirmar { background: var(--card-2); color: var(--text-2); }
+  .vd-st.feito { background: var(--verde-bg, rgba(80,160,110,.16)); color: var(--verde); }
+  .vd-ed { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 150px 170px 150px; gap: 8px; padding: 6px 0 4px; }
+  .vd-ed .lg { grid-column: 1 / -1; }
+  .vd-ed .ac { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+  .vd-msg { font-size: 13px; color: var(--text-2); min-height: 1em; }
+  @media (max-width: 760px) {
+    .vd-nova, .vd-ed { grid-template-columns: 1fr 1fr; }
+    .vd-nova label:first-child, .vd-ed .lg { grid-column: 1 / -1; }
+    .vd-l { grid-template-columns: 30px minmax(0, 1fr); }
+    .vd-gr, .vd-l > .vd-st { grid-column: 2; }
+  }
+</style>
+<h2>Demandas das visitas</h2><div id="vd-palco"><p class="sub">Carregando…</p></div><h2>Histórico</h2><div id="rv-hist"></div>
 <script>
 (function () {
   var W = window.BENTO_WORKER;
@@ -525,7 +566,7 @@ window.carregaProtegidoJSON = function (chave, callback, onErro) {
   var kpis = document.getElementById('rv-kpis');
   var palco = document.getElementById('rv-palco');
   var hist = document.getElementById('rv-hist');
-  if (!W) { palco.innerHTML = '<p class="sub">Registro de visitas indisponivel agora.</p>'; return; }
+  if (W == null) { palco.innerHTML = '<p class="sub">Registro de visitas indisponivel agora.</p>'; return; }
 
   var st = { aberta: null, visitas: [], form: false, consumo: [], sel: [], erro: '' };
 
@@ -836,6 +877,123 @@ window.carregaProtegidoJSON = function (chave, callback, onErro) {
 })();
 </script>
 
+<script>
+(function () {
+  var W = window.BENTO_WORKER;
+  var s = window.sessaoBentoLer && window.sessaoBentoLer();
+  var palco = document.getElementById('vd-palco');
+  if (!s || W == null || !palco) return;
+  var ST = { a_fazer: 'A fazer', a_confirmar: 'A confirmar', feito: 'Feito' };
+  var filtro = 'aberto', dem = [], visitas = [], aberto = null;
+  function esc(t) { var d = document.createElement('div'); d.textContent = (t == null ? '' : String(t)); return d.innerHTML; }
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function hoje() { var d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+  function hhmm(iso) { var d = new Date(iso); return isNaN(d) ? '' : p2(d.getHours()) + 'h' + p2(d.getMinutes()); }
+  var DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  function dia(ymd) { var d = new Date(ymd + 'T12:00:00'); return DIAS[d.getDay()] + ', ' + ymd.slice(8, 10) + '/' + ymd.slice(5, 7) + '/' + ymd.slice(0, 4); }
+  function req(rota, corpo) {
+    var h = { 'X-Token': s.token };
+    if (corpo) h['Content-Type'] = 'application/json';
+    return fetch(W + rota, { method: corpo ? 'POST' : 'GET', headers: h, body: corpo ? JSON.stringify(corpo) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, st: r.status, j: j }; }); })
+      .catch(function () { return { ok: false, st: 0, j: {} }; });
+  }
+  function carrega() {
+    return Promise.all([req('/api/visitas/demandas'), req('/api/visitas')]).then(function (rs) {
+      if (!rs[0].ok) { palco.innerHTML = '<p class="sub">' + esc(rs[0].st === 0 ? 'Sem conexão agora.' : rs[0].j.erro || 'Não deu pra carregar as demandas.') + '</p>'; return; }
+      dem = rs[0].j.demandas || [];
+      visitas = rs[1].ok ? (rs[1].j.visitas || []).concat(rs[1].j.aberta ? [rs[1].j.aberta] : []) : [];
+      desenha();
+    });
+  }
+  function desenha() {
+    var grupos = [], porDia = {}, datas = [];
+    dem.forEach(function (d) { if (d.grupo && grupos.indexOf(d.grupo) < 0) grupos.push(d.grupo); if (datas.indexOf(d.visita_data) < 0) datas.push(d.visita_data); });
+    visitas.forEach(function (v) { (porDia[v.data] = porDia[v.data] || []).push(v); if (v.data && datas.indexOf(v.data) < 0) datas.push(v.data); });
+    datas.sort().reverse();
+    var cont = { aberto: 0, feito: 0, todas: dem.length };
+    dem.forEach(function (d) { if (d.status === 'feito') cont.feito++; else cont.aberto++; });
+    var h = '<form class="vd-nova" id="vd-nova"><label>Nova demanda<input name="texto" maxlength="600" placeholder="O que ficou combinado" required></label>' +
+      '<label>Visita de<input type="date" name="data" value="' + hoje() + '"></label>' +
+      '<label>Assunto<input name="grupo" list="vd-grupos" maxlength="60" placeholder="Rotina, compras…"></label>' +
+      '<label>Situação<select name="status"><option value="a_fazer">A fazer</option><option value="a_confirmar">A confirmar</option></select></label>' +
+      '<button type="submit" class="vd-btn">Adicionar</button></form>' +
+      '<datalist id="vd-grupos">' + grupos.map(function (g) { return '<option value="' + esc(g) + '">'; }).join('') + '</datalist>' +
+      '<div class="vd-filtro">' + [['aberto', 'Em aberto'], ['feito', 'Feitas'], ['todas', 'Todas']].map(function (x) {
+        return '<button type="button" class="chip' + (filtro === x[0] ? ' on' : '') + '" data-f="' + x[0] + '">' + x[1] + ' · ' + cont[x[0]] + '</button>';
+      }).join('') + '</div><p class="vd-msg" id="vd-msg" role="status"></p>';
+    var algum = false;
+    datas.forEach(function (dt) {
+      var ds = dem.filter(function (d) { return d.visita_data === dt && (filtro === 'todas' || (filtro === 'feito') === (d.status === 'feito')); });
+      if (!ds.length && filtro !== 'todas') return;
+      algum = true;
+      var vs = porDia[dt] || [], tot = dem.filter(function (d) { return d.visita_data === dt; });
+      var hora = vs.length ? vs.map(function (v) { return v.tipo + ' · ' + hhmm(v.chegada) + (v.saida ? '–' + hhmm(v.saida) : v.status === 'Em andamento' ? ' (em andamento)' : ''); }).join(' · ') : 'chegada e saída a confirmar';
+      h += '<div class="vd-dia"><div class="vd-cab"><b>Visita de ' + esc(dia(dt)) + '</b><span>' + esc(hora) +
+        (tot.length ? ' · ' + tot.filter(function (d) { return d.status === 'feito'; }).length + ' de ' + tot.length + ' feitas' : '') + '</span></div>' +
+        (ds.length ? ds.map(linha).join('') : '<p class="sub" style="padding:10px 12px;margin:0">Nenhuma demanda nesta visita.</p>') + '</div>';
+    });
+    if (!algum) h += '<p class="sub">' + (filtro === 'aberto' ? 'Nada em aberto.' : 'Nada aqui ainda.') + '</p>';
+    palco.innerHTML = h;
+  }
+  function linha(d) {
+    var h = '<div class="vd-l' + (d.status === 'feito' ? ' ok' : '') + '"><button type="button" class="vd-ck" data-ck="' + d.id + '" title="' + (d.status === 'feito' ? 'Reabrir' : 'Marcar como feita') + '">' + (d.status === 'feito' ? '✓' : '') + '</button>' +
+      '<button type="button" class="vd-tx" data-ed="' + d.id + '"><b>' + esc(d.texto) + '</b>' + (d.nota ? '<small>' + esc(d.nota) + '</small>' : '') + '</button>' +
+      '<span class="vd-gr">' + esc(d.grupo || '—') + '</span><span class="vd-st ' + esc(d.status) + '">' + esc(ST[d.status] || d.status) + '</span>';
+    if (aberto === d.id) {
+      h += '<form class="vd-ed" data-id="' + d.id + '"><label class="lg">Demanda<input name="texto" maxlength="600" value="' + esc(d.texto) + '" required></label>' +
+        '<label>Visita de<input type="date" name="data" value="' + esc(d.visita_data) + '"></label>' +
+        '<label>Assunto<input name="grupo" list="vd-grupos" maxlength="60" value="' + esc(d.grupo || '') + '"></label>' +
+        '<label>Situação<select name="status">' + Object.keys(ST).map(function (k) { return '<option value="' + k + '"' + (d.status === k ? ' selected' : '') + '>' + ST[k] + '</option>'; }).join('') + '</select></label>' +
+        '<label class="lg">Nota<textarea name="nota" rows="2" maxlength="1000" placeholder="O que falta, quem resolve, prazo…">' + esc(d.nota || '') + '</textarea></label>' +
+        '<div class="ac"><button type="submit" class="vd-btn">Salvar</button><button type="button" class="vd-btn sec" data-x>Cancelar</button><button type="button" class="vd-btn sec apaga" data-ap="' + d.id + '">Apagar</button></div></form>';
+    }
+    return h + '</div>';
+  }
+  function msg(t) { var m = document.getElementById('vd-msg'); if (m) m.textContent = t; }
+  function salva(corpo) {
+    return req('/api/visitas/demanda', corpo).then(function (r) {
+      if (!r.ok) { msg(r.st === 0 ? 'Sem conexão agora. Nada foi salvo.' : r.j.erro || 'Não deu certo.'); return false; }
+      var nova = r.j.demanda, i = -1;
+      dem.forEach(function (d, j) { if (d.id === nova.id) i = j; });
+      if (i >= 0) dem[i] = nova; else dem.push(nova);
+      aberto = null; desenha(); return true;
+    });
+  }
+  function acha(id) { return dem.filter(function (d) { return String(d.id) === String(id); })[0]; }
+  palco.addEventListener('click', function (ev) {
+    var el = ev.target.closest('button'); if (!el) return;
+    if (el.dataset.f) { filtro = el.dataset.f; aberto = null; desenha(); return; }
+    if (el.dataset.ck) { var d = acha(el.dataset.ck); el.disabled = true; salva({ id: d.id, status: d.status === 'feito' ? 'a_fazer' : 'feito' }); return; }
+    if (el.dataset.ed) { aberto = aberto === Number(el.dataset.ed) ? null : Number(el.dataset.ed); desenha(); var f = palco.querySelector('.vd-ed input'); if (f) f.focus(); return; }
+    if ('x' in el.dataset) { aberto = null; desenha(); return; }
+    if (el.dataset.ap) {
+      if (!confirm('Apagar esta demanda? Não dá para desfazer.')) return;
+      var id = Number(el.dataset.ap);
+      req('/api/visitas/demanda/apagar', { id: id }).then(function (r) {
+        if (!r.ok) { msg(r.j.erro || 'Não deu certo.'); return; }
+        dem = dem.filter(function (d) { return d.id !== id; }); aberto = null; desenha();
+      });
+    }
+  });
+  palco.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var f = ev.target, b = f.querySelector('[type=submit]');
+    if (!f.texto.value.trim()) return;
+    b.disabled = true;
+    if (f.id === 'vd-nova') {
+      var vi = visitas.filter(function (v) { return v.data === f.data.value; })[0];
+      salva({ visita_data: f.data.value, visita: (vi && vi.chave) || '', texto: f.texto.value, grupo: f.grupo.value, status: f.status.value })
+        .then(function (ok) { if (ok) msg('Demanda adicionada.'); else b.disabled = false; });
+    } else {
+      salva({ id: Number(f.dataset.id), texto: f.texto.value, visita_data: f.data.value, grupo: f.grupo.value, status: f.status.value, nota: f.nota.value })
+        .then(function (ok) { if (ok) msg('Salvo.'); else b.disabled = false; });
+    }
+  });
+  carrega();
+})();
+</script>
+
 
 <div class="sino-pop" id="sino-pop" role="dialog" aria-label="Notificações" hidden>
   <div class="sino-cab">
@@ -850,7 +1008,7 @@ window.carregaProtegidoJSON = function (chave, callback, onErro) {
   <div class="sino-lista" id="sino-lista-nov" hidden></div>
 </div>
 
-<p class="nota">Portal do Bar · Bento · atualizado em 30/11/2026.</p>
+<p class="nota">Portal do Bar · Bento · atualizado em 23/12/2026.</p>
 <!-- Gerado automaticamente por bento/portal_gen.py — não editar este arquivo à mão. -->
 
 <script>if (window.FilaOffline) window.FilaOffline.iniciarSelo({"elId": "fila-selo", "destinos": {"registro": "admin-registro.html", "turno": "admin-turno.html", "contagem": "admin-contagem-insumos.html"}});</script>
