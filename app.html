@@ -572,6 +572,28 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (min-width:600px){.fg{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:900px){.fg{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* Receitas (26/12/2026): 3 cartões por linha já no celular (4 do tablet em
+   diante) e o filtro de categorias em pílulas que quebram linha, com a
+   contagem de cada uma, para nenhuma ficar escondida na rolagem lateral. */
+.fg.fichas{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (min-width:600px){.fg.fichas{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}}
+@media (max-width:339px){.fg.fichas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:599px){
+.fg.fichas .fk{border-radius:13px}
+.fg.fichas .fk-t{padding:7px 8px 9px;gap:2px}
+.fg.fichas .fk-t b{font-size:14px;line-height:1.18}
+.fg.fichas .fk-t small{font-size:11px;line-height:1.25}
+.fg.fichas .fk-v{right:5px;top:5px;font-size:11px;padding:2px 7px}
+}
+.chips.cats{flex-wrap:wrap;overflow:visible;gap:7px;margin-top:12px;padding-bottom:0}
+.chips.cats button{display:inline-flex;align-items:center;gap:7px;padding:7px 8px 7px 13px;font-size:13.5px;background:var(--sup);transition:background .15s,border-color .15s,color .15s}
+.chips.cats button .n{min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:var(--sup2);color:var(--tx3);font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.chips.cats button.on{background:var(--acento);border-color:var(--acento);box-shadow:0 2px 8px rgba(148,96,30,.25)}
+.chips.cats button.on .n{background:rgba(255,255,255,.24);color:inherit}
+.chips.cats button.zero{opacity:.45}
+:root[data-tema="escuro"] .chips.cats button.on{box-shadow:none}
+:root[data-tema="escuro"] .chips.cats button.on .n{background:rgba(0,0,0,.16)}
+@media (hover:hover){.chips.cats button:not(.on):hover{border-color:var(--acento);color:var(--acento-tx)}}
 .fk{display:flex;flex-direction:column;min-width:0;background:var(--sup);border:1px solid var(--linha);border-radius:16px;overflow:hidden;color:inherit;text-decoration:none;text-align:left;padding:0}
 .fk:active{transform:scale(.98)}
 .fk-img{position:relative;aspect-ratio:1/1;background:var(--sup2);display:flex;align-items:center;justify-content:center;color:var(--tx3);overflow:hidden}
@@ -3294,7 +3316,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'qpcpbhkhrdsp';
+  var APP_BUILD = 'hccqhmschfhj';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -4715,8 +4737,8 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     topo(c, 'Receitas', lista.length + ' fichas técnicas · toque numa para ver a receita');
     var bF = bloco(c);
     bF.innerHTML = '<label class="busca">' + ic('lupa', 18) + '<input type="search" id="fc-busca" placeholder="Buscar drink ou ingrediente" autocomplete="off" aria-label="Buscar ficha"></label>' +
-      '<div class="chips" role="group" aria-label="Seção">' + [['todas', 'Todas']].concat(FICHAS.secoes || []).map(function (s) {
-        return '<button type="button" data-sec="' + esc(s[0]) + '" class="' + (s[0] === fichaSec ? 'on' : '') + '" aria-pressed="' + (s[0] === fichaSec) + '">' + esc(s[1]) + '</button>';
+      '<div class="chips cats" role="group" aria-label="Categoria">' + [['todas', 'Todas']].concat(FICHAS.secoes || []).map(function (s) {
+        return '<button type="button" data-sec="' + esc(s[0]) + '" class="' + (s[0] === fichaSec ? 'on' : '') + '" aria-pressed="' + (s[0] === fichaSec) + '">' + esc(s[1]) + '<span class="n" data-fc-c></span></button>';
       }).join('') + '</div>' +
       '<div class="fc-topo"><small data-fc-n></small>' + (pode('fichas.exportar') ? '<button type="button" class="fc-exp" data-fc-exp>' + ic('baixar', 16) + 'Exportar PDF</button>' : '') + '</div>';
     var bL = document.createElement('div');
@@ -4726,6 +4748,17 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       var n = bF.querySelector('[data-fc-n]'), bt = bF.querySelector('[data-fc-exp]');
       n.textContent = vis.length === lista.length ? 'Todas as ' + lista.length + ' fichas' : vis.length + (vis.length === 1 ? ' ficha na lista' : ' fichas na lista');
       if (bt) bt.disabled = !vis.length;
+      // Contagem de cada categoria segue a busca: mostra onde estão os resultados.
+      var q = semAcento(fichaBusca).trim(), cont = { todas: 0 };
+      lista.forEach(function (f) {
+        if (q && semAcento(f.n + ' ' + f.i.map(function (x) { return x[1]; }).join(' ')).indexOf(q) < 0) return;
+        cont.todas++; cont[f.s] = (cont[f.s] || 0) + 1;
+      });
+      Array.prototype.forEach.call(bF.querySelectorAll('[data-sec]'), function (b) {
+        var k = cont[b.getAttribute('data-sec')] || 0;
+        b.querySelector('[data-fc-c]').textContent = k;
+        b.classList.toggle('zero', !k);
+      });
     }
     if (bF.querySelector('[data-fc-exp]')) bF.querySelector('[data-fc-exp]').addEventListener('click', function () {
       var vis = fichasVisiveis(lista);
@@ -4787,7 +4820,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       if (f.s !== ult) {
         if (ult !== null) h += '</div>';
         ult = f.s;
-        h += (fichaSec === 'todas' ? '<h2 class="fg-sec">' + esc(nomeSec[f.s] || f.s) + '</h2>' : '') + '<div class="fg">';
+        h += (fichaSec === 'todas' ? '<h2 class="fg-sec">' + esc(nomeSec[f.s] || f.s) + '</h2>' : '') + '<div class="fg fichas">';
       }
       var nm = fichaNome(f.n), pr = fichaPreco(f);
       var img = fichaImagem(f, 'fk-img');
