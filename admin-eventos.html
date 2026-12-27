@@ -489,13 +489,22 @@ var EVX = (function () {
   // (d = 1 ou -1) e as outras se ajustam na proporção que já têm, para o total
   // do cardápio não mudar. Mexe nas quantidades da lista; devolve se mudou.
   function ajustaPct(lista, i, d) {
-    var alvo = lista[i];
+    var alvo = lista[i], total = 0;
     if (!alvo || !alvo.r) return false;
+    lista.forEach(function (x) { if (x.r) total += x.q || 0; });
+    if (!(total > 0)) return false;
+    var atual = 100 * (alvo.q || 0) / total;
+    return defPct(lista, i, d > 0 ? Math.floor(atual + 1e-9) + 1 : Math.ceil(atual - 1e-9) - 1);
+  }
+  // Parte digitada (27/12/2026, pedido do Rodrigo): a receita i passa a ter
+  // "novo" % do total, e as outras dividem o resto na proporção que já têm.
+  function defPct(lista, i, novo) {
+    var alvo = lista[i];
+    if (!alvo || !alvo.r || !isFinite(novo)) return false;
     var outros = [], total = 0;
     lista.forEach(function (x, j) { if (!x.r) return; total += x.q || 0; if (j !== i) outros.push(x); });
     if (!(total > 0) || !outros.length) return false;
-    var atual = 100 * (alvo.q || 0) / total;
-    var novo = Math.max(0, Math.min(100, d > 0 ? Math.floor(atual + 1e-9) + 1 : Math.ceil(atual - 1e-9) - 1));
+    novo = Math.max(0, Math.min(100, novo));
     var qa = Math.round(total * novo / 100), resto = total - qa;
     var so = outros.reduce(function (a, x) { return a + (x.q || 0); }, 0);
     var base = outros.map(function (x) { return so > 0 ? resto * (x.q || 0) / so : resto / outros.length; });
@@ -536,6 +545,7 @@ var EVX = (function () {
       checklist: (p.checklist || []).map(function (i) { return { item: i.item || '', qtd: i.qtd || null, ok: !!i.ok }; }),
       equipe: (p.equipe || []).map(function (i) { return { p: i.p || null, nome: i.nome || '', funcao: i.funcao || '' }; }),
       metricas: metricasDe(p.metricas),
+      logistica: logisticaDe(p.logistica),
       avisos: avisosDe(p.avisos)
     };
   }
@@ -554,11 +564,39 @@ var EVX = (function () {
     try { f = ev && ev.fontes ? (typeof ev.fontes === 'string' ? JSON.parse(ev.fontes) : ev.fontes) : []; } catch (e) { f = []; }
     return Array.isArray(f) ? f : [];
   }
+  // Local, chegada da equipe e ponto de encontro (27/12/2026): entram nos
+  // avisos e no relatório. Vazio fica vazio; nada é preenchido por palpite.
+  function logisticaDe(l) {
+    l = l || {};
+    var t = function (v, n) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n); };
+    return { local: t(l.local, 120), chegada: horaOk(l.chegada), ponto: t(l.ponto, 120) };
+  }
+  // Modelos dos avisos (pedido do Rodrigo, 27/12/2026: pré-evento completo).
+  // Linha cujo dado está vazio some do texto, e um título terminado em ":"
+  // some junto com a lista que viria embaixo dele.
   var MODELOS = {
-    pre: 'Oi, {nome}! Você está no {evento}, {data}{hora}, como {papel}. Qualquer dúvida até lá, é só me chamar.',
-    vespera: 'Oi, {nome}! Amanhã é o {evento}{hora}. Você está como {papel}. Até amanhã!',
-    dia: 'Bom dia, {nome}! Hoje é o {evento}{hora}. Você está como {papel}. Bom evento!'
+    pre: 'Oi, {nome}! Seguem os detalhes do *{evento}*.\n\nData: {data}\nHorário do bar: {bar}\nLocal: {local}\nChegada da equipe: {chegada}\nPonto de encontro: {ponto}\nPúblico previsto: {publico}\nSeu papel: {papel}\n\nEquipe com você:\n{equipe}\n\nCardápio de drinks:\n{cardapio}\n\nQualquer dúvida até lá, é só me chamar.',
+    vespera: 'Oi, {nome}! Amanhã é o *{evento}*.\nHorário do bar: {bar}\nLocal: {local}\nChegada da equipe: {chegada}\nPonto de encontro: {ponto}\nSeu papel: {papel}\nAté amanhã!',
+    dia: 'Bom dia, {nome}! Hoje é o *{evento}*.\nChegada da equipe: {chegada}\nPonto de encontro: {ponto}\nHorário do bar: {bar}\nBom evento!'
   };
+  var CHAVES_AV = ['nome', 'papel', 'evento', 'data', 'hora', 'bar', 'local', 'chegada', 'ponto', 'publico', 'equipe', 'cardapio'];
+  function horaTxt(h) { return h ? String(h).replace(':', 'h').replace(/h00$/, 'h').replace(/^0(\d)/, '$1') : ''; }
+  function preenche(modelo, v) {
+    var re = /\{([a-z]+)\}/g, linhas = String(modelo).split('\n'), out = [], caiu = [];
+    linhas.forEach(function (ln, k) {
+      var vazio = false;
+      var t = ln.replace(re, function (m, c) {
+        if (CHAVES_AV.indexOf(c) < 0) return m;
+        var x = v[c] == null ? '' : String(v[c]);
+        if (!x && c !== 'hora') vazio = true;
+        return x;
+      });
+      caiu[k] = vazio;
+      out.push(vazio ? null : t);
+    });
+    out = out.filter(function (t, k) { return t != null && !(/:\s*$/.test(t) && k + 1 < linhas.length && caiu[k + 1]); });
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
   function avisosDe(a) {
     a = a || {};
     var d = Math.round(Number(a.pre_dias));
@@ -586,14 +624,21 @@ var EVX = (function () {
   }
   function avisos(ev, P, pessoas) {
     var A = P.avisos || avisosDe(null), envs = envolvidos(P, pessoas);
-    var hora = ev.hora ? ', às ' + String(ev.hora).replace(':', 'h').replace(/h00$/, 'h') : '';
+    var M = P.metricas || metricasDe(null), L = P.logistica || logisticaDe(null);
+    var bar = M.inicio && M.fim ? 'das ' + horaTxt(M.inicio) + ' às ' + horaTxt(M.fim) + (M.fim <= M.inicio ? ' do dia seguinte' : '') : M.inicio ? 'a partir das ' + horaTxt(M.inicio) : '';
+    var publico = M.pessoas != null ? num(M.pessoas) + (M.formato === 'fechado' ? ' convidados' : ' pessoas') : ev.pessoas != null ? num(ev.pessoas) + ' pessoas' : '';
+    var cardapio = (P.cardapio || []).filter(function (i) { return i.r; }).map(function (i) { return '• ' + i.r; }).join('\n');
+    var base = { evento: ev.titulo, data: dataLonga(ev.data).toLowerCase(), hora: ev.hora ? ', às ' + horaTxt(ev.hora) : '', bar: bar,
+      local: L.local, chegada: L.chegada ? horaTxt(L.chegada) : '', ponto: L.ponto, publico: publico, cardapio: cardapio };
     return [['pre', 'Pré-evento', -A.pre_dias], ['vespera', 'Véspera', -1], ['dia', 'Dia do evento', 0]].map(function (e) {
       var modelo = A[e[0]] || MODELOS[e[0]];
       return { etapa: e[0], rotulo: e[1], data: somaDia(ev.data, e[2]), modelo: modelo, itens: envs.filter(function (x) { return x.nome; }).map(function (x) {
-        var texto = modelo.replace(/\{(nome|papel|evento|data|hora)\}/g, function (m, k) {
-          return k === 'nome' ? String(x.nome).split(' ')[0] : k === 'papel' ? (x.papel || x.funcao || 'parte da equipe do evento')
-            : k === 'evento' ? ev.titulo : k === 'data' ? dataLonga(ev.data).toLowerCase() : hora;
-        });
+        var v = {};
+        for (var c in base) v[c] = base[c];
+        v.nome = String(x.nome).split(' ')[0];
+        v.papel = x.papel || x.funcao || '';
+        v.equipe = envs.filter(function (o) { return o.nome && o !== x; }).map(function (o) { return '• ' + o.nome + (o.papel || o.funcao ? ' (' + (o.papel || o.funcao) + ')' : ''); }).join('\n');
+        var texto = preenche(modelo, v);
         return { nome: x.nome, papel: x.papel, whatsapp: x.whatsapp, email: x.email, texto: texto };
       }) };
     });
@@ -720,7 +765,7 @@ var EVX = (function () {
       lotes: lotes,
       conf: cardapio.filter(function (i) { return i.q > 0; }).map(function (i) { var t = nosLotes[i.r] || 0; return { r: i.r, cardapio: i.q, lotes: t, dif: t - i.q }; }),
       checklist: P.checklist.filter(function (i) { return i.item; }),
-      equipe: envolvidos(P, pessoas), contatos: !!pessoas, avisos: pessoas ? avisos(ev, P, pessoas) : null,
+      logistica: P.logistica || logisticaDe(null), equipe: envolvidos(P, pessoas), contatos: !!pessoas, avisos: pessoas ? avisos(ev, P, pessoas) : null,
       gerado: agora()
     };
   }
@@ -733,6 +778,10 @@ var EVX = (function () {
     if (c.semQtd.length) n.push('Sem quantidade na ficha, fora da soma: ' + c.semQtd.join(', ') + '.');
     if (c.semFicha.length) n.push('Receita que não está mais no Notion, fora da soma: ' + c.semFicha.join(', ') + '.');
     return n;
+  }
+  function logTxt(L) {
+    L = L || {};
+    return [L.local ? 'Local: ' + L.local : '', L.chegada ? 'Chegada da equipe: ' + horaTxt(L.chegada) : '', L.ponto ? 'Ponto de encontro: ' + L.ponto : ''].filter(Boolean);
   }
   function infoEv(ev) {
     var i = [];
@@ -837,7 +886,8 @@ var EVX = (function () {
       (R.checklist.length ? tab([{ t: 'Item' }, { t: 'Qtd', n: 1 }, { t: 'Separado', n: 1 }], R.checklist.map(function (i) {
         return '<tr><td>' + esc(i.item) + '</td><td class="n">' + (i.qtd != null ? num(i.qtd) : '—') + '</td><td class="n">' + (i.ok ? '<span class="ok">sim</span>' : 'não') + '</td></tr>';
       })) : '<p class="vazio">Checklist vazio.</p>');
-    h += '<h2>Envolvidos no evento</h2>' + (R.equipe.length ? tab([{ t: 'Nome' }, { t: 'Papel no evento' }].concat(R.contatos ? [{ t: 'WhatsApp' }, { t: 'E-mail' }] : []), R.equipe.map(function (p) {
+    var lg = logTxt(R.logistica);
+    h += '<h2>Envolvidos no evento</h2>' + (lg.length ? '<p class="nota">' + esc(lg.join(' · ')) + '</p>' : '') + (R.equipe.length ? tab([{ t: 'Nome' }, { t: 'Papel no evento' }].concat(R.contatos ? [{ t: 'WhatsApp' }, { t: 'E-mail' }] : []), R.equipe.map(function (p) {
       return '<tr><td>' + esc(p.nome) + (p.funcao ? '<small>' + esc(p.funcao) + '</small>' : '') + '</td><td>' + esc(p.papel) + '</td>' +
         (R.contatos ? '<td>' + esc(p.whatsapp ? foneTxt(p.whatsapp) : '—') + '</td><td>' + esc(p.email || '—') + '</td>' : '') + '</tr>';
     })) : '<p class="vazio">Envolvidos ainda não escolhidos.</p>');
@@ -896,6 +946,10 @@ var EVX = (function () {
     if (ev.hora) l1.push([B('Hora'), String(ev.hora).replace(':', 'h')]);
     if (ev.tipo) l1.push([B('Tipo'), ev.tipo]);
     if (ev.pessoas != null) l1.push([B('Pessoas'), ev.pessoas]);
+    var LG = R.logistica || {};
+    if (LG.local) l1.push([B('Local'), LG.local]);
+    if (LG.chegada) l1.push([B('Chegada da equipe'), horaTxt(LG.chegada)]);
+    if (LG.ponto) l1.push([B('Ponto de encontro'), LG.ponto]);
     if (ev.obs) String(ev.obs).split(/\n+/).forEach(function (p, i) { if (p.trim()) l1.push([i ? '' : B('Resumo do evento'), p.trim()]); });
     var fts1 = fontesDe(ev);
     if (fts1.length) {
@@ -1017,7 +1071,7 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
+  return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
 })();
 
 var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", "Adicione todos os ingredientes exceto a água com gás e a guarnição", "Misture bem", "Adicione o gelo", "Faça o float com Angostura bitters e guarneça o cocktail"], "escarlate": ["Gele a taça e prepare a guarnição", "Na mini tin, adicione todos os ingredientes e bata o cocktail", "Sirva em coagem dupla na taça, sem gelo", "Adicione a espuma e o gengibre", "Finalize com a guarnição"], "samba a dois": ["Gele a taça e prepare a guarnição", "Na taça White Wine, adicione gelo e todos os ingredientes, exceto a Pink Lemonade", "Misture com colher bailarina", "Adicione a Pink Lemonade e mexa levemente com a colher bailarina", "Finalize com a guarnição"], "solsticio": ["Gele o copo e prepare a guarnição", "Bata os ingredientes na coqueteleira", "Sirva sobre o copo com gelo, em coagem simples", "Finalize com a guarnição"], "veltet berries": ["Gele o copo e adicione 120ml do pré-batch", "Adicione um gelo 50x65", "Guarneça o cocktail"], "carajillo": ["Gele o copo e prepare a guarnição"], "pina colada": ["Gele o copo e prepare a guarnição", "Bata todos os ingredientes em uma coqueteleira", "Sirva no copo sobre o gelo novo", "Finalize com a guarnição"], "aperol spritz": ["Gele a taça e prepare a guarnição", "Adicione gelo, Aperol e espumante e mexa levemente", "Complete com gelo e água com gás", "Mexa novamente", "Finalize com a guarnição"], "g t": ["Gele a taça e prepare a guarnição", "Adicione gelo, gin e complete com água tônica"], "limoncello spritz": ["Gele a taça e prepare a guarnição", "Na taça de Gin, adicione gelo e todos os ingredientes, exceto o espumante", "Complete com o espumante", "Finalize com a guarnição"], "luci": ["Gele o copo com gelo antes de servir", "No mini tin, macere a 1/2 tangerina", "Adicione os demais ingredientes + gelo e bata", "Sirva em coagem dupla sobre gelo comum", "Aromatize com zest de limão siciliano", "Finalize com a guarnição"], "producao velvet berries": ["Porcione todos os ingredientes em recipientes pequenos", "Bata os ingredientes da parte 1 com mixer de mão e coe bem", "Num recipiente grande misture os ingredientes da parte 2 (leite)", "Adicione devagar a parte 1 por cima da parte 2", "Misture devagar apenas duas vezes com a bailarina", "Geladeira por 40min", "Coe em filtro de papel, sem pressionar", "Envase e etiquete — manter sempre gelado"], "xarope simples": ["Adicione os dois ingredientes em uma panela e misture com um mixer de mão", "Leve ao fogo baixo até dissolver os grãos de açúcar", "Etiquetar e envasar a produção"]};
