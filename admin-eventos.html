@@ -532,6 +532,31 @@ var EVX = (function () {
   // inclusive o valor antigo "Média do mercado" do Notion.
   function fonteTxt(f) { return f === 'Baliza de mercado' || f === 'Média do mercado' ? 'baliza de mercado' : f === 'Compra' ? 'compra' : ''; }
 
+  // Cotação (27/12/2026, pedido do Rodrigo): preço por embalagem que o
+  // comprador passou, por insumo (chave sem acento e caixa).
+  function cotacaoMapa(lista) {
+    var m = {};
+    (lista || []).forEach(function (i) { if (i && i.insumo && i.preco != null && isFinite(Number(i.preco))) m[chaveRec(i.insumo)] = Number(i.preco); });
+    return m;
+  }
+  // Pedido de cotação para o comprador: sem preço e sem baliza, só o que
+  // comprar. O texto é para quem monta o evento mandar do próprio WhatsApp.
+  function pedidoCotacao(ev, linhas) {
+    var its = (linhas || []).map(function (l) { return { insumo: l.insumo, ml: l.ml, volume: l.volume || null, un: l.volume ? Math.ceil(l.ml / l.volume - 1e-9) : null }; })
+      .sort(function (a, b) { return a.insumo.localeCompare(b.insumo, 'pt-BR'); });
+    var dia = ev.data ? dataLonga(ev.data) : '';
+    var linha = function (i) { return i.un != null ? i.un + (i.un === 1 ? ' unidade' : ' unidades') + ' de ' + num(i.volume) + ' ml (' + num(i.ml, 1) + ' ml no total)' : num(i.ml, 1) + ' ml no total (sem tamanho de embalagem)'; };
+    var texto = '*Pedido de cotação · ' + ev.titulo + '*' + (dia ? '\nEvento: ' + dia : '') + '\n\n' +
+      its.map(function (i) { return '• ' + i.insumo + ': ' + linha(i); }).join('\n') +
+      '\n\nPreço por unidade e fornecedor de cada item, por favor.';
+    var html = '<div class="evx"><style>' + CSS + '.evx td.br{border-bottom:1px solid rgb(204,204,204);min-width:90px}</style>' +
+      '<h1>Pedido de cotação</h1><p class="sub">' + esc(ev.titulo) + (dia ? ' · ' + esc(dia) : '') + '</p>' +
+      '<table><thead><tr><th>Insumo</th><th class="n">Unidades</th><th class="n">Embalagem</th><th class="n">Total ml</th><th>Preço por unidade</th><th>Fornecedor</th></tr></thead><tbody>' +
+      its.map(function (i) { return '<tr><td>' + esc(i.insumo) + '</td><td class="n">' + (i.un != null ? i.un : '—') + '</td><td class="n">' + (i.volume ? num(i.volume) + ' ml' : '—') + '</td><td class="n">' + num(i.ml, 1) + '</td><td class="br"></td><td class="br"></td></tr>'; }).join('') +
+      '</tbody></table><p class="nota">Quantidades calculadas pelo cardápio do evento e pelas fichas técnicas, arredondadas para cima em embalagens inteiras.</p></div>';
+    return { itens: its, texto: texto, html: html, nome: 'Cotação - ' + String(ev.titulo || 'Evento').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim() + (ev.data ? ' - ' + dataBr(ev.data).replace(/\//g, '-') : '') };
+  }
+
   // Plano salvo (coluna plano da tabela eventos), sempre no mesmo formato.
   function plano(x) {
     var p = null;
@@ -547,6 +572,7 @@ var EVX = (function () {
         return { item: i.item || '', qtd: i.qtd || null, ok: !!i.ok, cat: i.cat || null, loc: l };
       }),
       equipe: (p.equipe || []).map(function (i) { return { p: i.p || null, nome: i.nome || '', funcao: i.funcao || '', ent: horaOk(i.ent), sai: horaOk(i.sai) }; }),
+      cotacao: (p.cotacao || []).filter(function (i) { return i && i.insumo && i.preco != null && isFinite(Number(i.preco)); }).map(function (i) { return { insumo: String(i.insumo), preco: Number(i.preco) }; }),
       metricas: (function (m) { if (!m.evento) m.evento = horaOk(x && x.hora); return m; })(metricasDe(p.metricas)),
       logistica: logisticaDe(p.logistica),
       avisos: avisosDe(p.avisos)
@@ -762,6 +788,7 @@ var EVX = (function () {
     var porNome = {}, custos = !!(d && d.custos);
     ((d && d.fichas) || []).forEach(function (f) { porNome[f.nome] = f; });
     var s = soma(P.cardapio, porNome), faltam = 0, total = 0, consumo = 0, baliza = false, media = false;
+    var cot = cotacaoMapa(P.cotacao), ct = { total: 0, n: 0, base: 0, semBase: 0 };
     var compra = s.linhas.slice().sort(function (a, b) {
       // Maior custo primeiro; sem custo no fim (27/12/2026, revisão da página).
       var ca = custos && a.volume && a.garrafa ? Math.ceil(a.ml / a.volume - 1e-9) * a.garrafa : -1, cb = custos && b.volume && b.garrafa ? Math.ceil(b.ml / b.volume - 1e-9) * b.garrafa : -1;
@@ -771,7 +798,9 @@ var EVX = (function () {
       var c = custos && un != null && l.garrafa != null && l.garrafa > 0 ? Math.round(un * l.garrafa * 100) / 100 : null;
       if (custos) { if (c == null) faltam++; else { total += c; consumo += l.ml * l.rsml; } }
       if (l.fonte === 'Baliza de mercado' || l.fonte === 'Média do mercado') baliza = true;
-      return { insumo: l.insumo, ml: l.ml, volume: l.volume, un: un, garrafa: custos ? l.garrafa : null, custo: c, fonte: custos ? l.fonte : null };
+      var pc = custos ? cot[chaveRec(l.insumo)] : null, tc = pc != null && un != null ? Math.round(un * pc * 100) / 100 : null;
+      if (tc != null) { ct.total += tc; ct.n++; if (c != null) ct.base += c; else ct.semBase++; }
+      return { insumo: l.insumo, ml: l.ml, volume: l.volume, un: un, garrafa: custos ? l.garrafa : null, custo: c, fonte: custos ? l.fonte : null, cotado: pc != null ? pc : null, cotadoTotal: tc };
     });
     var nosLotes = {};
     var lotes = P.lotes.map(function (l) {
@@ -788,7 +817,8 @@ var EVX = (function () {
     return {
       ev: ev, custos: custos, temFichas: !!(d && d.fichas), cardapio: cardapio, est: E, somaCard: somaCard,
       compra: { linhas: compra, total: custos && !faltam && compra.length ? Math.round(total * 100) / 100 : null, faltam: faltam,
-        consumo: custos && !faltam && compra.length ? Math.round(consumo * 100) / 100 : null, baliza: custos && baliza, media: custos && media, semQtd: s.semQtd, semFicha: s.semFicha },
+        consumo: custos && !faltam && compra.length ? Math.round(consumo * 100) / 100 : null, baliza: custos && baliza, media: custos && media, semQtd: s.semQtd, semFicha: s.semFicha,
+        cotado: custos && ct.n ? { total: Math.round(ct.total * 100) / 100, n: ct.n, base: Math.round(ct.base * 100) / 100, semBase: ct.semBase } : null },
       lotes: lotes,
       conf: cardapio.filter(function (i) { return i.q > 0; }).map(function (i) { var t = nosLotes[i.r] || 0; return { r: i.r, cardapio: i.q, lotes: t, dif: t - i.q }; }),
       checklist: utensilios(P.checklist, d),
@@ -892,14 +922,18 @@ var EVX = (function () {
     else if (!R.compra.linhas.length) h += '<p class="vazio">Sem receitas com quantidade no cardápio do evento.</p>';
     else {
       var cab = [{ t: 'Insumo' }, { t: 'Total ml', n: 1 }, { t: 'Comprar', n: 1 }];
+      var temCot = !!R.compra.cotado;
       if (R.custos) cab.push({ t: 'Custo', n: 1 });
+      if (temCot) cab.push({ t: 'Cotado', n: 1 });
       h += tab(cab, R.compra.linhas.map(function (l) {
         var sub = [l.volume ? 'embalagem de ' + num(l.volume) + ' ml' : 'sem volume da embalagem'];
         if (R.custos && l.garrafa != null) sub.push(brl(l.garrafa) + ' a embalagem');
-        if (R.custos && fonteTxt(l.fonte) && l.fonte !== 'Compra') sub.push(fonteTxt(l.fonte));
+        if (R.custos && l.garrafa != null) sub.push(fonteTxt(l.fonte) === 'baliza de mercado' ? 'baliza de mercado' : 'custo do Notion');
         return '<tr><td>' + esc(l.insumo) + '<small>' + esc(sub.join(' · ')) + '</small></td><td class="n">' + num(l.ml, 1) + '</td><td class="n">' +
-          (l.un != null ? l.un + ' un.' : '—') + '</td>' + (R.custos ? '<td class="n">' + (l.custo != null ? esc(brl(l.custo)) : 'sem custo') + '</td>' : '') + '</tr>';
-      }), R.compra.total != null ? '<tfoot><tr><td colspan="3">Total da compra</td><td class="n">' + esc(brl(R.compra.total)) + '</td></tr></tfoot>' : '');
+          (l.un != null ? l.un + ' un.' : '—') + '</td>' + (R.custos ? '<td class="n">' + (l.custo != null ? esc(brl(l.custo)) : 'sem custo') + '</td>' : '') +
+          (temCot ? '<td class="n">' + (l.cotadoTotal != null ? esc(brl(l.cotadoTotal)) + '<small>' + esc(brl(l.cotado)) + ' a unidade</small>' : '—') + '</td>' : '') + '</tr>';
+      }), R.compra.total != null || temCot ? '<tfoot><tr><td colspan="3">Total da compra</td><td class="n">' + (R.compra.total != null ? esc(brl(R.compra.total)) : '—') + '</td>' +
+        (temCot ? '<td class="n">' + esc(brl(R.compra.cotado.total)) + '<small>' + R.compra.cotado.n + ' de ' + R.compra.linhas.length + ' cotados</small></td>' : '') + '</tr></tfoot>' : '');
     }
     notasCompra(R).forEach(function (n) { h += '<p class="nota">' + esc(n) + '</p>'; });
     h += '<h2>Produção por lotes</h2>';
@@ -1029,14 +1063,14 @@ var EVX = (function () {
     }
     l1.push([], [N('Exportado em ' + R.gerado + ', com as fichas e os custos do Notion desse momento.')]);
     var cab = [T('Insumo'), T('Total ml'), T('Embalagem ml'), T('Comprar (un.)')];
-    if (R.custos) cab.push(T('Preço da embalagem'), T('Custo'), T('Fonte do custo'));
+    if (R.custos) cab.push(T('Preço da embalagem'), T('Custo'), T('Fonte do custo'), T('Cotado (un.)'), T('Cotado total'));
     var l2 = [[{ t: 'Compra de insumos · ' + ev.titulo, s: 4 }], [], cab];
     R.compra.linhas.forEach(function (l) {
       var lin = [l.insumo, { n: Math.round(l.ml * 10) / 10, s: 7 }, l.volume != null ? l.volume : '', l.un != null ? l.un : ''];
-      if (R.custos) lin.push(l.garrafa != null ? { n: l.garrafa, s: 2 } : '', l.custo != null ? { n: l.custo, s: 2 } : 'sem custo', fonteTxt(l.fonte));
+      if (R.custos) lin.push(l.garrafa != null ? { n: l.garrafa, s: 2 } : '', l.custo != null ? { n: l.custo, s: 2 } : 'sem custo', fonteTxt(l.fonte) || 'custo do Notion', l.cotado != null ? { n: l.cotado, s: 2 } : '', l.cotadoTotal != null ? { n: l.cotadoTotal, s: 2 } : '');
       l2.push(lin);
     });
-    if (R.compra.total != null) l2.push(['', '', '', '', B('Total da compra'), { n: R.compra.total, s: 3 }]);
+    if (R.compra.total != null || R.compra.cotado) l2.push(['', '', '', '', B('Total da compra'), R.compra.total != null ? { n: R.compra.total, s: 3 } : '', '', '', R.compra.cotado ? { n: R.compra.cotado.total, s: 3 } : '']);
     if (!R.compra.linhas.length) l2.push([N(R.temFichas ? 'Sem receitas com quantidade no cardápio.' : 'As fichas não carregaram: sem a conta de insumos.')]);
     notasCompra(R).forEach(function (n) { l2.push([N(n)]); });
     var l3 = [[{ t: 'Produção por lotes · ' + ev.titulo, s: 4 }]];
@@ -1072,7 +1106,7 @@ var EVX = (function () {
       R.avisos.forEach(function (a) { a.itens.forEach(function (x) { l6.push([a.rotulo, dataBr(a.data), x.nome, x.whatsapp ? foneTxt(x.whatsapp) : 'sem WhatsApp', x.texto]); }); });
     }
     var abas = [aba('Evento', [34, 40, 14, 14], l1), aba('Envolvidos', [30, 26, 22, 10, 10, 10, 18, 30], l5)].concat(l6 ? [aba('Avisos', [16, 12, 26, 18, 90], l6)] : [])
-      .concat([aba('Compra', [34, 12, 14, 14, 18, 14, 20], l2), aba('Lotes', [40, 14, 14, 12], l3), aba('Utensílios', [16, 34, 12, 22, 10, 12, 24, 14, 10], l4)]);
+      .concat([aba('Compra', [34, 12, 14, 14, 18, 14, 20, 14, 14], l2), aba('Lotes', [40, 14, 14, 12], l3), aba('Utensílios', [16, 34, 12, 22, 10, 12, 24, 14, 10], l4)]);
     var moeda = '&quot;R' + '$&quot;\\ #,##0.00';
     var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
       '<numFmts count="3"><numFmt numFmtId="164" formatCode="' + moeda + '"/><numFmt numFmtId="165" formatCode="#,##0.0"/><numFmt numFmtId="166" formatCode="0.0%"/></numFmts>' +
@@ -1130,7 +1164,7 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { horasEntre: horasEntre, horasTxt: horasTxt, turnoTxt: turnoTxt, escalaTotal: escalaTotal, horaOk: horaOk, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, contaTxt: contaTxt, logTxt: logTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
+  return { pedidoCotacao: pedidoCotacao, cotacaoMapa: cotacaoMapa, horasEntre: horasEntre, horasTxt: horasTxt, turnoTxt: turnoTxt, escalaTotal: escalaTotal, horaOk: horaOk, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, contaTxt: contaTxt, logTxt: logTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
 })();
 
 var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", "Adicione todos os ingredientes exceto a água com gás e a guarnição", "Misture bem", "Adicione o gelo", "Faça o float com Angostura bitters e guarneça o cocktail"], "escarlate": ["Gele a taça e prepare a guarnição", "Na mini tin, adicione todos os ingredientes e bata o cocktail", "Sirva em coagem dupla na taça, sem gelo", "Adicione a espuma e o gengibre", "Finalize com a guarnição"], "samba a dois": ["Gele a taça e prepare a guarnição", "Na taça White Wine, adicione gelo e todos os ingredientes, exceto a Pink Lemonade", "Misture com colher bailarina", "Adicione a Pink Lemonade e mexa levemente com a colher bailarina", "Finalize com a guarnição"], "solsticio": ["Gele o copo e prepare a guarnição", "Bata os ingredientes na coqueteleira", "Sirva sobre o copo com gelo, em coagem simples", "Finalize com a guarnição"], "veltet berries": ["Gele o copo e adicione 120ml do pré-batch", "Adicione um gelo 50x65", "Guarneça o cocktail"], "carajillo": ["Gele o copo e prepare a guarnição"], "pina colada": ["Gele o copo e prepare a guarnição", "Bata todos os ingredientes em uma coqueteleira", "Sirva no copo sobre o gelo novo", "Finalize com a guarnição"], "aperol spritz": ["Gele a taça e prepare a guarnição", "Adicione gelo, Aperol e espumante e mexa levemente", "Complete com gelo e água com gás", "Mexa novamente", "Finalize com a guarnição"], "g t": ["Gele a taça e prepare a guarnição", "Adicione gelo, gin e complete com água tônica"], "limoncello spritz": ["Gele a taça e prepare a guarnição", "Na taça de Gin, adicione gelo e todos os ingredientes, exceto o espumante", "Complete com o espumante", "Finalize com a guarnição"], "luci": ["Gele o copo com gelo antes de servir", "No mini tin, macere a 1/2 tangerina", "Adicione os demais ingredientes + gelo e bata", "Sirva em coagem dupla sobre gelo comum", "Aromatize com zest de limão siciliano", "Finalize com a guarnição"], "producao velvet berries": ["Porcione todos os ingredientes em recipientes pequenos", "Bata os ingredientes da parte 1 com mixer de mão e coe bem", "Num recipiente grande misture os ingredientes da parte 2 (leite)", "Adicione devagar a parte 1 por cima da parte 2", "Misture devagar apenas duas vezes com a bailarina", "Geladeira por 40min", "Coe em filtro de papel, sem pressionar", "Envase e etiquete — manter sempre gelado"], "xarope simples": ["Adicione os dois ingredientes em uma panela e misture com um mixer de mão", "Leve ao fogo baixo até dissolver os grãos de açúcar", "Etiquetar e envasar a produção"]};
