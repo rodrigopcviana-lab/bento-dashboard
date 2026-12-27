@@ -957,6 +957,11 @@ a.ev-abre{color:inherit;text-decoration:none;display:block}
 .evc-b .sug button{display:block;width:100%;text-align:left;padding:10px 12px;font-size:15px;border-bottom:1px solid var(--linha);color:var(--tx)}
 .evc-b .sug button small{display:block;font-size:12px;color:var(--tx3)}
 .evc-b .sug .vazio{padding:10px 12px}
+.evc-fmt{margin:2px 0 6px}
+.evc-m{margin-top:4px}.evc-m .w{grid-column:1/-1;display:flex;flex-direction:column;gap:4px}
+.evc-hist{display:block;font-size:12.5px;color:var(--tx3)}.evc-hist .evc-nova{min-height:32px;font-size:13px}
+.evc-est{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--acento-bg);font-size:14px;color:var(--tx2)}
+.evc-est p{margin:2px 0!important}.evc-est b{color:var(--tx)}.evc-est .t{margin-top:6px!important;font-weight:600;color:var(--tx)}
 .evc-lq{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--linha)}
 .evc-lq.fora{grid-template-columns:minmax(0,1fr) 32px}
 .evc-lq .n{font-size:14.5px;line-height:1.25;min-width:0}.evc-lq .n small{display:block;font-size:12px;color:var(--tx3)}
@@ -3372,7 +3377,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'gnjenpkcaqgh';
+  var APP_BUILD = 'ssdffqhfkhha';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -3560,6 +3565,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // com id maior que o anterior (data + letra). `tela` ou `pode` limitam a quem
   // tem aquela tela ou permissão.
   var NOVIDADES = [
+    { id: '2026-12-27e', t: 'Métricas do evento', d: 'Acima do cardápio, as métricas estimam quantos coquetéis o evento vai pedir: formato (fechado ou aberto), público, horas de bar aberto e consumo por pessoa por hora dão a demanda; bartenders, horas e drinks por hora dão a capacidade. Vale o menor dos dois, e um botão distribui a estimativa entre as receitas do cardápio.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27d', t: 'Cardápio do evento', d: 'A página do evento ganhou a seção Cardápio do evento, antes das calculadoras: ali você escolhe as receitas e quantas de cada. A compra de insumos sai direto desse cardápio, e cada lote já lista as receitas do cardápio para você só dizer quanto sai nele. O botão "Pôr neste lote o que falta" completa o lote com o que os outros ainda não cobrem.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27c', t: 'Evento em PDF e Excel', d: 'Na página do evento, os botões PDF e Excel exportam tudo o que está salvo: dados do evento, cardápio, compra de insumos (com custo para a administração), lotes, utensílios e equipe. No computador, a nova página Eventos mostra o mesmo e exporta igual.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27b', t: 'Evento: busca de receitas, checklist e equipe', d: 'Na página do evento, cada linha do cardápio e dos lotes tem busca: digite o nome e, se quiser, escolha a categoria para filtrar. "Nova linha" fica embaixo. Entraram também o checklist de utensílios e equipamentos (busque no catálogo ou escreva o item e marque quando estiver separado) e a equipe do evento, com nome e função.', tela: 'eventos', pode: 'eventos.calculadora' },
@@ -4026,8 +4032,43 @@ var EVX = (function () {
         return { nome: l.nome || ('Lote ' + (k + 1)), itens: (l.itens || []).map(function (i) { return { r: i.r, q: i.q || 0 }; }) };
       }),
       checklist: (p.checklist || []).map(function (i) { return { item: i.item || '', qtd: i.qtd || null, ok: !!i.ok }; }),
-      equipe: (p.equipe || []).map(function (i) { return { nome: i.nome || '', funcao: i.funcao || '' }; })
+      equipe: (p.equipe || []).map(function (i) { return { nome: i.nome || '', funcao: i.funcao || '' }; }),
+      metricas: metricasDe(p.metricas)
     };
+  }
+  var CAMPOS_M = ['pessoas', 'horas', 'consumo', 'bartenders', 'horas_bartender', 'ritmo'];
+  function metricasDe(m) {
+    m = m || {};
+    var o = { formato: m.formato === 'fechado' || m.formato === 'aberto' ? m.formato : null };
+    CAMPOS_M.forEach(function (k) { var v = m[k]; o[k] = v == null || v === '' || !isFinite(Number(v)) ? null : Number(v); });
+    return o;
+  }
+  // Estimativa de coquetéis (27/12/2026): demanda = pessoas × horas de bar
+  // aberto × consumo por pessoa por hora; capacidade = bartenders × horas de
+  // cada um (vazio = horas de bar aberto) × drinks por bartender por hora.
+  // Vale o menor dos dois, e o relatório diz qual limitou.
+  function estimativa(m) {
+    m = metricasDe(m);
+    var hb = m.horas_bartender != null ? m.horas_bartender : m.horas;
+    var dem = m.pessoas != null && m.horas != null && m.consumo != null ? Math.round(m.pessoas * m.horas * m.consumo) : null;
+    var cap = m.bartenders != null && hb != null && m.ritmo != null ? Math.round(m.bartenders * hb * m.ritmo) : null;
+    var faltaD = [], faltaC = [];
+    if (m.pessoas == null) faltaD.push(m.formato === 'fechado' ? 'convidados contratados' : 'público estimado');
+    if (m.horas == null) faltaD.push('horas de bar aberto');
+    if (m.consumo == null) faltaD.push('consumo por pessoa por hora');
+    if (m.bartenders == null) faltaC.push('bartenders');
+    if (hb == null) faltaC.push('horas dos bartenders');
+    if (m.ritmo == null) faltaC.push('drinks por bartender por hora');
+    var total = dem != null && cap != null ? Math.min(dem, cap) : dem != null ? dem : cap;
+    var limite = dem != null && cap != null ? (cap < dem ? 'capacidade' : 'demanda') : dem != null ? 'demanda' : cap != null ? 'capacidade' : null;
+    return { m: m, hb: hb, demanda: dem, capacidade: cap, total: total, limite: limite, faltaD: faltaD, faltaC: faltaC };
+  }
+  function textoEstimativa(E) {
+    if (E.total == null) return 'Sem estimativa ainda: preencha a demanda ou a capacidade.';
+    var t = 'Estimativa: ' + num(E.total) + ' coquetéis';
+    if (E.demanda != null && E.capacidade != null) t += E.limite === 'capacidade' ? ', limitada pela capacidade de produção (a demanda seria ' + num(E.demanda) + ').' : ', pela demanda (a capacidade aguenta ' + num(E.capacidade) + ').';
+    else t += E.limite === 'demanda' ? ', só pela demanda (falta a capacidade de produção).' : ', só pela capacidade de produção (falta a demanda).';
+    return t;
   }
 
   // Soma os insumos de [{r, q}] pelas fichas. Linha sem quantidade e receita
@@ -4073,8 +4114,9 @@ var EVX = (function () {
     var cardapio = P.cardapio.filter(function (i) { return i.r; }).map(function (i) {
       return { r: i.r, q: i.q, cats: porNome[i.r] ? (porNome[i.r].categorias || []).join(', ') : '' };
     });
+    var E = estimativa(P.metricas), somaCard = cardapio.reduce(function (a, i) { return a + (i.q || 0); }, 0);
     return {
-      ev: ev, custos: custos, temFichas: !!(d && d.fichas), cardapio: cardapio,
+      ev: ev, custos: custos, temFichas: !!(d && d.fichas), cardapio: cardapio, est: E, somaCard: somaCard,
       compra: { linhas: compra, total: custos && !faltam && compra.length ? Math.round(total * 100) / 100 : null, faltam: faltam,
         consumo: custos && !faltam && compra.length ? Math.round(consumo * 100) / 100 : null, baliza: custos && baliza, media: custos && media, semQtd: s.semQtd, semFicha: s.semFicha },
       lotes: lotes,
@@ -4127,6 +4169,24 @@ var EVX = (function () {
       return '<table><thead><tr>' + cab.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         linhas.join('') + '</tbody>' + (pe || '') + '</table>';
     };
+    var E = R.est, M = E.m, temM = M.formato || ['pessoas', 'horas', 'consumo', 'bartenders', 'ritmo'].some(function (k) { return M[k] != null; });
+    h += '<h2>Métricas do evento</h2>';
+    if (!temM) h += '<p class="vazio">Métricas ainda não preenchidas.</p>';
+    else {
+      var vv = function (v, suf) { return v == null ? '—' : num(v, 2) + (suf || ''); };
+      h += tab([{ t: 'Métrica' }, { t: 'Valor', n: 1 }], [
+        ['Formato', M.formato === 'fechado' ? 'fechado (convidados contratados)' : M.formato === 'aberto' ? 'aberto (ingressos)' : '—'],
+        [M.formato === 'fechado' ? 'Convidados contratados' : 'Público estimado', vv(M.pessoas)],
+        ['Horas de bar aberto', vv(M.horas, ' h')],
+        ['Consumo por pessoa por hora', vv(M.consumo)],
+        ['Demanda (pessoas × horas × consumo)', vv(E.demanda)],
+        ['Bartenders', vv(M.bartenders)],
+        ['Horas de cada bartender', vv(E.hb, ' h') + (M.horas_bartender == null && E.hb != null ? ' (as do bar)' : '')],
+        ['Drinks por bartender por hora', vv(M.ritmo)],
+        ['Capacidade (bartenders × horas × drinks/h)', vv(E.capacidade)]
+      ].map(function (l) { return '<tr><td>' + esc(l[0]) + '</td><td class="n">' + esc(l[1]) + '</td></tr>'; }));
+      h += '<p class="nota"><b>' + esc(textoEstimativa(E)) + '</b>' + (E.total != null && R.cardapio.length ? ' O cardápio soma ' + num(R.somaCard) + '.' : '') + '</p>';
+    }
     h += '<h2>Cardápio do evento</h2>' + (R.cardapio.length ? tab([{ t: 'Receita' }, { t: 'Quantidade', n: 1 }], R.cardapio.map(function (i) {
       return '<tr><td>' + esc(i.r) + (i.cats ? '<small>' + esc(i.cats) + '</small>' : '') + '</td><td class="n">' + num(i.q) + '</td></tr>';
     })) : '<p class="vazio">Cardápio ainda não montado.</p>');
@@ -4225,6 +4285,14 @@ var EVX = (function () {
     if (ev.tipo) l1.push([B('Tipo'), ev.tipo]);
     if (ev.pessoas != null) l1.push([B('Pessoas'), ev.pessoas]);
     if (ev.obs) String(ev.obs).split(/\n+/).forEach(function (p, i) { if (p.trim()) l1.push([i ? '' : B('Observações'), p.trim()]); });
+    var E = R.est, M = E.m;
+    l1.push([], [T('Métricas do evento'), T('Valor')]);
+    [['Formato', M.formato === 'fechado' ? 'fechado (convidados contratados)' : M.formato === 'aberto' ? 'aberto (ingressos)' : ''],
+      [M.formato === 'fechado' ? 'Convidados contratados' : 'Público estimado', M.pessoas], ['Horas de bar aberto', M.horas],
+      ['Consumo por pessoa por hora', M.consumo], ['Demanda (pessoas × horas × consumo)', E.demanda], ['Bartenders', M.bartenders],
+      ['Horas de cada bartender', E.hb], ['Drinks por bartender por hora', M.ritmo], ['Capacidade (bartenders × horas × drinks/h)', E.capacidade]
+    ].forEach(function (l) { l1.push([l[0], l[1] == null ? '' : l[1]]); });
+    l1.push([B('Estimativa de coquetéis'), E.total == null ? '' : E.total], [N(textoEstimativa(E))]);
     l1.push([], [T('Cardápio do evento'), T('Categoria'), T('Quantidade')]);
     R.cardapio.forEach(function (i) { l1.push([i.r, i.cats, i.q]); });
     if (!R.cardapio.length) l1.push([N('Cardápio ainda não montado.')]);
@@ -4317,7 +4385,7 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
+  return { estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
 })();
 
   function evPlanoDe(x) { return EVX.plano(x); }
@@ -4410,7 +4478,7 @@ var EVX = (function () {
       if (be) be.addEventListener('click', function () { EV.editando = id; EV.novo = null; location.hash = '#/eventos'; });
       if (!pode('eventos.calculadora')) return;
       if (!EVP || EVP.id !== id) EVP = { id: id, plano: evPlanoDe(x), sujo: false };
-      EVP.data = x.data;
+      EVP.data = x.data; EVP.todos = r.d.eventos || [];
       // Os toques das calculadoras ficam presos neste invólucro, que some com a
       // tela: preso no #conteudo, o ouvinte sobraria para as outras telas.
       var w = document.createElement('div');
@@ -4449,6 +4517,11 @@ var EVX = (function () {
     // das calculadoras; compra e lotes saem dele, sem escolher receita de novo.
     var bm = document.createElement('div'); bm.className = 'blk';
     bc.parentNode.insertBefore(bm, bc);
+    // Métricas (27/12/2026, pedido do Rodrigo): acima do cardápio, estimam o
+    // total de coquetéis pelo menor entre demanda e capacidade de produção.
+    var bmet = document.createElement('div'); bmet.className = 'blk';
+    bm.parentNode.insertBefore(bmet, bm);
+    P.metricas = P.metricas || EVX.plano({}).metricas;
     var bl = document.createElement('div'); bl.className = 'blk';
     var bk = document.createElement('div'); bk.className = 'blk';
     var be = document.createElement('div'); be.className = 'blk';
@@ -4493,9 +4566,54 @@ var EVX = (function () {
       if (card.some(function (x) { return x.q > 0; })) h += '<button type="button" class="evc-nova" data-evresto="' + k + '">Pôr neste lote o que falta</button>';
       return h;
     }
+    // Média de consumo de outros eventos do mesmo formato (o que foi planejado
+    // neles; ainda não há consumo real registrado por evento).
+    function historico() {
+      var fm = P.metricas.formato;
+      if (!fm) return null;
+      var vs = (EVP.todos || []).filter(function (e) { return e.id !== EVP.id; }).map(function (e) { return EVX.plano(e).metricas; })
+        .filter(function (m) { return m.formato === fm && m.consumo != null; }).map(function (m) { return m.consumo; });
+      return { n: vs.length, media: vs.length ? vs.reduce(function (a, b) { return a + b; }, 0) / vs.length : null };
+    }
+    function campoM(k, rot, ph) {
+      var v = P.metricas[k];
+      return '<label>' + esc(rot) + '<input type="number" inputmode="decimal" step="any" min="0" placeholder="' + esc(ph || '') + '" value="' + (v == null ? '' : v) + '" data-evm="' + k + '"></label>';
+    }
+    function metricasHtml() {
+      var M = P.metricas, fm = M.formato, hi = historico();
+      var h = '<h2>Métricas do evento</h2><p class="vazio evc-nota">Estimam quantos coquetéis o evento vai pedir. Vale o menor entre a demanda (o que o público consome) e a capacidade de produção (o que os bartenders conseguem fazer).</p>' +
+        '<div class="chips evc-fmt" role="group" aria-label="Formato do evento">' +
+        [['fechado', 'Fechado: convidados contratados'], ['aberto', 'Aberto: venda de ingressos']].map(function (o) {
+          return '<button type="button" data-evfmt="' + o[0] + '" class="' + (fm === o[0] ? 'on' : '') + '" aria-pressed="' + (fm === o[0]) + '">' + esc(o[1]) + '</button>';
+        }).join('') + '</div>' +
+        '<h3 class="ct-sec">Demanda</h3><div class="mk-f evc-m">' +
+        campoM('pessoas', fm === 'fechado' ? 'Convidados contratados' : fm === 'aberto' ? 'Público estimado' : 'Pessoas') +
+        campoM('horas', 'Horas de bar aberto') +
+        '<div class="w">' + campoM('consumo', 'Consumo médio: drinks por pessoa por hora') +
+        (hi == null ? '' : hi.n ? '<small class="evc-hist">' + (hi.n === 1 ? 'Outro evento ' + (fm === 'fechado' ? 'fechado' : 'aberto') + ' planejou ' + EVX.num(hi.media, 2) + '.'
+          : 'Outros ' + hi.n + ' eventos ' + (fm === 'fechado' ? 'fechados' : 'abertos') + ' planejaram ' + EVX.num(hi.media, 2) + ' em média.') +
+          ' <button type="button" class="evc-nova" data-evusar>Usar esse valor</button></small>'
+          : '<small class="evc-hist">Ainda não há outro evento ' + (fm === 'fechado' ? 'fechado' : 'aberto') + ' com consumo salvo: preencha com a média que você usa.</small>') + '</div></div>' +
+        '<h3 class="ct-sec">Capacidade de produção</h3><div class="mk-f evc-m">' +
+        campoM('bartenders', 'Bartenders') + campoM('ritmo', 'Drinks por bartender por hora') +
+        '<div class="w">' + campoM('horas_bartender', 'Horas de cada bartender no bar', 'vazio = as horas de bar aberto') + '</div></div>' +
+        '<div class="evc-est" data-evest></div>';
+      return h;
+    }
+    function distribui(total) {
+      var it = P.cardapio.filter(function (x) { return x.r; });
+      if (!it.length || !(total > 0)) return;
+      var soma = it.reduce(function (a, x) { return a + (x.q || 0); }, 0);
+      var base = it.map(function (x) { return soma > 0 ? total * (x.q || 0) / soma : total / it.length; });
+      var inteiros = base.map(Math.floor), resto = total - inteiros.reduce(function (a, b) { return a + b; }, 0);
+      base.map(function (v, i) { return { i: i, f: v - Math.floor(v) }; }).sort(function (a, b) { return b.f - a.f || a.i - b.i; })
+        .slice(0, resto).forEach(function (o) { inteiros[o.i]++; });
+      it.forEach(function (x, i) { x.q = inteiros[i]; });
+    }
     function desenha() {
+      bmet.innerHTML = metricasHtml();
       bm.innerHTML = '<h2>Cardápio do evento</h2><p class="vazio evc-nota">Quais receitas vão no evento e quantas de cada (1 drink = 1). Busque a receita; a categoria filtra a busca. A compra de insumos e os lotes saem daqui.</p>' +
-        linhas('c') + evNova('c', 'Nova receita') + '<p class="vazio evc-nota" data-evcardtot></p>';
+        linhas('c') + evNova('c', 'Nova receita') + '<p class="vazio evc-nota" data-evcardtot></p><div data-evdist></div>';
       bc.innerHTML = '<h2>Compra de insumos</h2><p class="vazio evc-nota">O que comprar para o cardápio acima, pelas fichas do Notion.</p><div data-evres="c"></div>';
       var h = '<h2>Produção por lotes</h2><p class="vazio evc-nota">Divida o cardápio em lotes: em cada lote, diga quanto de cada receita sai nele. Cada lote mostra o que separar.</p>';
       P.lotes.forEach(function (l, k) {
@@ -4526,7 +4644,16 @@ var EVX = (function () {
     }
     function contas() {
       var ct = bm.querySelector('[data-evcardtot]'), cr = P.cardapio.filter(function (x) { return x.r; });
-      if (ct) ct.textContent = cr.length ? cr.length + (cr.length === 1 ? ' receita' : ' receitas') + ' · ' + evNum(cr.reduce(function (s2, x) { return s2 + (x.q || 0); }, 0)) + ' no total' : '';
+      var E = EVX.estimativa(P.metricas), somaC = cr.reduce(function (s2, x) { return s2 + (x.q || 0); }, 0);
+      if (ct) ct.textContent = cr.length ? cr.length + (cr.length === 1 ? ' receita' : ' receitas') + ' · ' + evNum(somaC) + ' no total' +
+        (E.total != null ? (somaC === E.total ? ', igual à estimativa.' : ' de ' + evNum(E.total) + ' estimados (' + (somaC < E.total ? 'faltam ' + evNum(E.total - somaC) : 'passa ' + evNum(somaC - E.total)) + ').') : '') : '';
+      var dv = bm.querySelector('[data-evdist]');
+      if (dv) dv.innerHTML = E.total != null && cr.length && somaC !== E.total
+        ? '<button type="button" class="evc-nova" data-evdist-bt>Distribuir os ' + evNum(E.total) + ' estimados entre as receitas</button><small class="evc-hist">' + (somaC > 0 ? 'Mantém a proporção que já está no cardápio.' : 'Divide por igual; depois ajuste à mão.') + '</small>' : '';
+      var es = bmet.querySelector('[data-evest]'), hb = E.hb;
+      if (es) es.innerHTML = '<p>Demanda: ' + (E.demanda != null ? '<b>' + evNum(E.demanda) + '</b> (' + evNum(E.m.pessoas) + ' × ' + EVX.num(E.m.horas, 1) + ' h × ' + EVX.num(E.m.consumo, 2) + ')' : 'falta ' + esc(E.faltaD.join(', '))) + '</p>' +
+        '<p>Capacidade: ' + (E.capacidade != null ? '<b>' + evNum(E.capacidade) + '</b> (' + evNum(E.m.bartenders) + ' × ' + EVX.num(hb, 1) + ' h × ' + EVX.num(E.m.ritmo, 1) + ')' : 'falta ' + esc(E.faltaC.join(', '))) + '</p>' +
+        '<p class="t">' + esc(EVX.textoEstimativa(E)) + '</p>';
       bc.querySelector('[data-evres="c"]').innerHTML = evTabCompra(evSoma(P.cardapio, porNome), d.custos);
       var temCard = P.cardapio.some(function (x) { return x.r; });
       P.lotes.forEach(function (l, k) { var e = bl.querySelector('[data-evres="l' + k + '"]'); if (e) e.innerHTML = temCard || l.itens.length ? evTabLote(evSoma(l.itens, porNome)) : ''; });
@@ -4620,6 +4747,10 @@ var EVX = (function () {
         var a = t.getAttribute('data-evq').split(':'), v = Math.max(0, Math.min(100000, Math.round(Number(t.value) || 0))), it = lista(a[0])[Number(a[1])];
         if (a[0] === 'k') it.qtd = v || null; else it.q = v;
         mexeu(false);
+      } else if (t.hasAttribute('data-evm')) {
+        var vm = t.value.trim() === '' ? null : Number(t.value);
+        P.metricas[t.getAttribute('data-evm')] = vm != null && isFinite(vm) && vm >= 0 ? vm : null;
+        EVP.sujo = true; contas();
       } else if (t.hasAttribute('data-evlq')) {
         var b2 = t.getAttribute('data-evlq').split(':'), lt = P.lotes[Number(b2[0])], rr = P.cardapio.filter(function (x) { return x.r; })[Number(b2[1])];
         if (lt && rr) {
@@ -4638,9 +4769,16 @@ var EVX = (function () {
       }
     });
     c.addEventListener('click', function (e) {
-      var t = e.target.closest && e.target.closest('[data-evpick],[data-evx],[data-evnova],[data-evtira],[data-evlote],[data-evpx],[data-evescala],[data-evsalva],[data-evlx],[data-evresto]');
+      var t = e.target.closest && e.target.closest('[data-evpick],[data-evx],[data-evnova],[data-evtira],[data-evlote],[data-evpx],[data-evescala],[data-evsalva],[data-evlx],[data-evresto],[data-evfmt],[data-evusar],[data-evdist-bt]');
       if (!t) return;
-      if (t.hasAttribute('data-evlx')) {
+      if (t.hasAttribute('data-evfmt')) {
+        var fv = t.getAttribute('data-evfmt');
+        P.metricas.formato = P.metricas.formato === fv ? null : fv; mexeu(true);
+      } else if (t.hasAttribute('data-evusar')) {
+        var hh = historico(); if (hh && hh.media != null) { P.metricas.consumo = Math.round(hh.media * 100) / 100; mexeu(true); }
+      } else if (t.hasAttribute('data-evdist-bt')) {
+        distribui(EVX.estimativa(P.metricas).total); mexeu(true);
+      } else if (t.hasAttribute('data-evlx')) {
         var lx = t.getAttribute('data-evlx').split(':');
         P.lotes[Number(lx[0])].itens.splice(Number(lx[1]), 1); mexeu(true);
       } else if (t.hasAttribute('data-evresto')) {
