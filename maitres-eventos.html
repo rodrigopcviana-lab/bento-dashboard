@@ -603,12 +603,12 @@ var EVX = (function () {
       return '<table><thead><tr>' + cab.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         linhas.join('') + '</tbody>' + (pe || '') + '</table>';
     };
-    h += '<h2>Cardápio</h2>' + (R.cardapio.length ? tab([{ t: 'Receita' }, { t: 'Vezes', n: 1 }], R.cardapio.map(function (i) {
+    h += '<h2>Cardápio do evento</h2>' + (R.cardapio.length ? tab([{ t: 'Receita' }, { t: 'Quantidade', n: 1 }], R.cardapio.map(function (i) {
       return '<tr><td>' + esc(i.r) + (i.cats ? '<small>' + esc(i.cats) + '</small>' : '') + '</td><td class="n">' + num(i.q) + '</td></tr>';
     })) : '<p class="vazio">Cardápio ainda não montado.</p>');
     h += '<h2>Compra de insumos</h2>';
     if (!R.temFichas) h += '<p class="vazio">As fichas não carregaram: sem a conta de insumos.</p>';
-    else if (!R.compra.linhas.length) h += '<p class="vazio">Sem receitas com quantidade no cardápio.</p>';
+    else if (!R.compra.linhas.length) h += '<p class="vazio">Sem receitas com quantidade no cardápio do evento.</p>';
     else {
       var cab = [{ t: 'Insumo' }, { t: 'Total ml', n: 1 }, { t: 'Comprar', n: 1 }];
       if (R.custos) cab.push({ t: 'Custo', n: 1 });
@@ -625,7 +625,7 @@ var EVX = (function () {
     var algum = R.lotes.some(function (l) { return l.itens.length; });
     if (!algum) h += '<p class="vazio">Lotes ainda não montados.</p>';
     else R.lotes.forEach(function (l) {
-      h += '<div class="lote"><h3>' + esc(l.nome) + '</h3>' + (l.itens.length ? tab([{ t: 'Receita' }, { t: 'Vezes', n: 1 }], l.itens.map(function (i) {
+      h += '<div class="lote"><h3>' + esc(l.nome) + '</h3>' + (l.itens.length ? tab([{ t: 'Receita' }, { t: 'Quantidade', n: 1 }], l.itens.map(function (i) {
         return '<tr><td>' + esc(i.r) + '</td><td class="n">' + num(i.q || 0) + '</td></tr>';
       })) : '<p class="vazio">Sem receitas neste lote.</p>');
       if (l.separar.length) h += tab([{ t: 'Separar' }, { t: 'ml', n: 1 }, { t: 'Embalagens', n: 1 }], l.separar.map(function (x) {
@@ -701,7 +701,7 @@ var EVX = (function () {
     if (ev.tipo) l1.push([B('Tipo'), ev.tipo]);
     if (ev.pessoas != null) l1.push([B('Pessoas'), ev.pessoas]);
     if (ev.obs) String(ev.obs).split(/\n+/).forEach(function (p, i) { if (p.trim()) l1.push([i ? '' : B('Observações'), p.trim()]); });
-    l1.push([], [T('Cardápio'), T('Categoria'), T('Vezes')]);
+    l1.push([], [T('Cardápio do evento'), T('Categoria'), T('Quantidade')]);
     R.cardapio.forEach(function (i) { l1.push([i.r, i.cats, i.q]); });
     if (!R.cardapio.length) l1.push([N('Cardápio ainda não montado.')]);
     if (R.conf.length && R.lotes.some(function (l) { return l.itens.length; })) {
@@ -722,7 +722,7 @@ var EVX = (function () {
     notasCompra(R).forEach(function (n) { l2.push([N(n)]); });
     var l3 = [[{ t: 'Produção por lotes · ' + ev.titulo, s: 4 }]];
     R.lotes.forEach(function (l) {
-      l3.push([], [{ t: l.nome, s: 1 }], [T('Receita'), T('Vezes')]);
+      l3.push([], [{ t: l.nome, s: 1 }], [T('Receita'), T('Quantidade')]);
       l.itens.forEach(function (i) { l3.push([i.r, i.q || 0]); });
       if (!l.itens.length) l3.push([N('Sem receitas neste lote.')]);
       if (l.separar.length) { l3.push([T('Separar'), T('ml'), T('Embalagens')]); l.separar.forEach(function (s) { l3.push([s.insumo, { n: Math.round(s.ml * 10) / 10, s: 7 }, s.emb != null ? { n: Math.round(s.emb * 10) / 10, s: 7 } : '']); }); }
