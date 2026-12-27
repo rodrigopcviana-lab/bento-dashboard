@@ -449,7 +449,7 @@ window.carregaProtegidoJSON = function (chave, callback, onErro) {
 <h1><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M16 3v4M8 3v4M4 11h16"/></svg> Eventos</h1>
 <p class="sub">A agenda da casa e, em cada evento, o cardápio, a compra de insumos, os lotes, os utensílios e a equipe,
 para exportar em PDF ou Excel.</p>
-<details class="como-funciona"><summary><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg> Como funciona</summary><div class="cf-corpo">Escolha o evento na lista para ver tudo o que está salvo nele. Exportar PDF abre a impressão do navegador: escolha Salvar como PDF. Exportar Excel baixa uma planilha com uma aba para cada parte. O cardápio, os lotes, o checklist e a equipe são montados na página do evento no site mobile, que também abre no computador. <a href="tutorial.html">Ver o tutorial &rarr;</a></div></details>
+<details class="como-funciona"><summary><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg> Como funciona</summary><div class="cf-corpo">Escolha o evento na lista para ver tudo o que está salvo nele. Exportar PDF abre a impressão do navegador: escolha Salvar como PDF. Exportar Excel baixa uma planilha com uma aba para cada parte. O cardápio, os lotes, o checklist e os envolvidos são montados na página do evento no site mobile, que também abre no computador. WhatsApp, e-mail e os avisos de WhatsApp só aparecem para quem monta o evento (maître e administração). <a href="tutorial.html">Ver o tutorial &rarr;</a></div></details>
 <style>
   .ev-grade { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: start; }
   .ev-lista { display: grid; gap: 6px; position: sticky; top: 70px; }
@@ -526,9 +526,56 @@ var EVX = (function () {
         return { nome: l.nome || ('Lote ' + (k + 1)), itens: (l.itens || []).map(function (i) { return { r: i.r, q: i.q || 0 }; }) };
       }),
       checklist: (p.checklist || []).map(function (i) { return { item: i.item || '', qtd: i.qtd || null, ok: !!i.ok }; }),
-      equipe: (p.equipe || []).map(function (i) { return { nome: i.nome || '', funcao: i.funcao || '' }; }),
-      metricas: metricasDe(p.metricas)
+      equipe: (p.equipe || []).map(function (i) { return { p: i.p || null, nome: i.nome || '', funcao: i.funcao || '' }; }),
+      metricas: metricasDe(p.metricas),
+      avisos: avisosDe(p.avisos)
     };
+  }
+  // Avisos de WhatsApp (27/12/2026, pedido do Rodrigo): textos prontos por
+  // pessoa e por data. Nada é enviado daqui: quem manda é o Rodrigo, do número dele.
+  var MODELOS = {
+    pre: 'Oi, {nome}! Você está no {evento}, {data}{hora}, como {papel}. Qualquer dúvida até lá, é só me chamar.',
+    vespera: 'Oi, {nome}! Amanhã é o {evento}{hora}. Você está como {papel}. Até amanhã!',
+    dia: 'Bom dia, {nome}! Hoje é o {evento}{hora}. Você está como {papel}. Bom evento!'
+  };
+  function avisosDe(a) {
+    a = a || {};
+    var d = Math.round(Number(a.pre_dias));
+    return { pre_dias: d >= 2 && d <= 60 ? d : 7, pre: a.pre || '', vespera: a.vespera || '', dia: a.dia || '' };
+  }
+  function somaDia(iso, n) {
+    var p = String(iso || '').split('-').map(Number), t = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n));
+    return t.toISOString().slice(0, 10);
+  }
+  // Celular "55DDD9XXXXXXXX" do cadastro em formato de leitura.
+  function foneTxt(w) {
+    var d = String(w || '').replace(/\D/g, '');
+    if (d.length === 13 && d.slice(0, 2) === '55') d = d.slice(2);
+    return d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : String(w || '');
+  }
+  // Envolvidos com o que o cadastro sabe deles (pessoas = lista do cadastro, ou
+  // null para quem não vê contato). Quem saiu do cadastro fica só com o nome salvo.
+  function envolvidos(P, pessoas) {
+    var porId = {};
+    (pessoas || []).forEach(function (x) { porId[x.id] = x; });
+    return P.equipe.filter(function (i) { return i.nome || i.funcao || i.p; }).map(function (i) {
+      var c = i.p != null ? porId[i.p] : null;
+      return { p: i.p, nome: (c && c.nome) || i.nome, papel: i.funcao, funcao: c ? c.funcao || '' : '', email: c ? c.email || '' : '', whatsapp: c ? c.whatsapp || '' : '', cadastro: !!c };
+    });
+  }
+  function avisos(ev, P, pessoas) {
+    var A = P.avisos || avisosDe(null), envs = envolvidos(P, pessoas);
+    var hora = ev.hora ? ', às ' + String(ev.hora).replace(':', 'h').replace(/h00$/, 'h') : '';
+    return [['pre', 'Pré-evento', -A.pre_dias], ['vespera', 'Véspera', -1], ['dia', 'Dia do evento', 0]].map(function (e) {
+      var modelo = A[e[0]] || MODELOS[e[0]];
+      return { etapa: e[0], rotulo: e[1], data: somaDia(ev.data, e[2]), modelo: modelo, itens: envs.filter(function (x) { return x.nome; }).map(function (x) {
+        var texto = modelo.replace(/\{(nome|papel|evento|data|hora)\}/g, function (m, k) {
+          return k === 'nome' ? String(x.nome).split(' ')[0] : k === 'papel' ? (x.papel || x.funcao || 'parte da equipe do evento')
+            : k === 'evento' ? ev.titulo : k === 'data' ? dataLonga(ev.data).toLowerCase() : hora;
+        });
+        return { nome: x.nome, papel: x.papel, whatsapp: x.whatsapp, email: x.email, texto: texto };
+      }) };
+    });
   }
   var CAMPOS_M = ['pessoas', 'horas', 'consumo', 'bartenders', 'horas_bartender', 'ritmo'];
   function metricasDe(m) {
@@ -622,7 +669,7 @@ var EVX = (function () {
 
   // Tudo o que o relatório mostra, já calculado. ev = linha de GET /api/eventos;
   // d = resposta de GET /api/eventos/receitas (ou null, sem fichas); P = plano.
-  function monta(ev, d, P, preparos) {
+  function monta(ev, d, P, preparos, pessoas) {
     P = P || plano(ev);
     var porNome = {}, custos = !!(d && d.custos);
     ((d && d.fichas) || []).forEach(function (f) { porNome[f.nome] = f; });
@@ -653,7 +700,7 @@ var EVX = (function () {
       lotes: lotes,
       conf: cardapio.filter(function (i) { return i.q > 0; }).map(function (i) { var t = nosLotes[i.r] || 0; return { r: i.r, cardapio: i.q, lotes: t, dif: t - i.q }; }),
       checklist: P.checklist.filter(function (i) { return i.item; }),
-      equipe: P.equipe.filter(function (i) { return i.nome || i.funcao; }),
+      equipe: envolvidos(P, pessoas), contatos: !!pessoas, avisos: pessoas ? avisos(ev, P, pessoas) : null,
       gerado: agora()
     };
   }
@@ -767,9 +814,10 @@ var EVX = (function () {
       (R.checklist.length ? tab([{ t: 'Item' }, { t: 'Qtd', n: 1 }, { t: 'Separado', n: 1 }], R.checklist.map(function (i) {
         return '<tr><td>' + esc(i.item) + '</td><td class="n">' + (i.qtd != null ? num(i.qtd) : '—') + '</td><td class="n">' + (i.ok ? '<span class="ok">sim</span>' : 'não') + '</td></tr>';
       })) : '<p class="vazio">Checklist vazio.</p>');
-    h += '<h2>Equipe do evento</h2>' + (R.equipe.length ? tab([{ t: 'Nome' }, { t: 'Função' }], R.equipe.map(function (p) {
-      return '<tr><td>' + esc(p.nome) + '</td><td>' + esc(p.funcao) + '</td></tr>';
-    })) : '<p class="vazio">Equipe ainda não montada.</p>');
+    h += '<h2>Envolvidos no evento</h2>' + (R.equipe.length ? tab([{ t: 'Nome' }, { t: 'Papel no evento' }].concat(R.contatos ? [{ t: 'WhatsApp' }, { t: 'E-mail' }] : []), R.equipe.map(function (p) {
+      return '<tr><td>' + esc(p.nome) + (p.funcao ? '<small>' + esc(p.funcao) + '</small>' : '') + '</td><td>' + esc(p.papel) + '</td>' +
+        (R.contatos ? '<td>' + esc(p.whatsapp ? foneTxt(p.whatsapp) : '—') + '</td><td>' + esc(p.email || '—') + '</td>' : '') + '</tr>';
+    })) : '<p class="vazio">Envolvidos ainda não escolhidos.</p>');
     h += '<p class="rod">Portal do Bar · Bento. Exportado em ' + esc(R.gerado) + ', com as fichas e os custos do Notion desse momento.</p></div>';
     return h;
   }
@@ -874,11 +922,16 @@ var EVX = (function () {
     var l4 = [[{ t: 'Utensílios e equipamentos · ' + ev.titulo, s: 4 }], [], [T('Item'), T('Quantidade'), T('Separado')]];
     R.checklist.forEach(function (i) { l4.push([i.item, i.qtd != null ? i.qtd : '', i.ok ? 'sim' : 'não']); });
     if (!R.checklist.length) l4.push([N('Checklist vazio.')]);
-    var l5 = [[{ t: 'Equipe · ' + ev.titulo, s: 4 }], [], [T('Nome'), T('Função')]];
-    R.equipe.forEach(function (p) { l5.push([p.nome, p.funcao]); });
-    if (!R.equipe.length) l5.push([N('Equipe ainda não montada.')]);
+    var l5 = [[{ t: 'Envolvidos no evento · ' + ev.titulo, s: 4 }], [], [T('Nome'), T('Papel no evento'), T('Função no cadastro')].concat(R.contatos ? [T('WhatsApp'), T('E-mail')] : [])];
+    R.equipe.forEach(function (p) { l5.push([p.nome, p.papel, p.funcao].concat(R.contatos ? [p.whatsapp ? foneTxt(p.whatsapp) : '', p.email] : [])); });
+    if (!R.equipe.length) l5.push([N('Envolvidos ainda não escolhidos.')]);
+    var l6 = null;
+    if (R.avisos) {
+      l6 = [[{ t: 'Avisos de WhatsApp · ' + ev.titulo, s: 4 }], [N('Textos prontos. Nada é enviado sozinho: quem manda é você, do seu WhatsApp.')], [], [T('Etapa'), T('Data'), T('Pessoa'), T('WhatsApp'), T('Texto')]];
+      R.avisos.forEach(function (a) { a.itens.forEach(function (x) { l6.push([a.rotulo, dataBr(a.data), x.nome, x.whatsapp ? foneTxt(x.whatsapp) : 'sem WhatsApp', x.texto]); }); });
+    }
     var abas = [aba('Evento', [34, 40, 14, 14], l1), aba('Compra', [34, 12, 14, 14, 18, 14, 20], l2), aba('Lotes', [40, 14, 14, 12], l3),
-      aba('Utensílios', [40, 12, 12], l4), aba('Equipe', [30, 26], l5)];
+      aba('Utensílios', [40, 12, 12], l4), aba('Envolvidos', [30, 26, 22, 18, 30], l5)].concat(l6 ? [aba('Avisos', [16, 12, 26, 18, 90], l6)] : []);
     var moeda = '&quot;R' + '$&quot;\\ #,##0.00';
     var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
       '<numFmts count="3"><numFmt numFmtId="164" formatCode="' + moeda + '"/><numFmt numFmtId="165" formatCode="#,##0.0"/><numFmt numFmtId="166" formatCode="0.0%"/></numFmts>' +
@@ -936,7 +989,7 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, chaveRec: chaveRec, porReceita: porReceita, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
+  return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
 })();
 
 var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", "Adicione todos os ingredientes exceto a água com gás e a guarnição", "Misture bem", "Adicione o gelo", "Faça o float com Angostura bitters e guarneça o cocktail"], "escarlate": ["Gele a taça e prepare a guarnição", "Na mini tin, adicione todos os ingredientes e bata o cocktail", "Sirva em coagem dupla na taça, sem gelo", "Adicione a espuma e o gengibre", "Finalize com a guarnição"], "samba a dois": ["Gele a taça e prepare a guarnição", "Na taça White Wine, adicione gelo e todos os ingredientes, exceto a Pink Lemonade", "Misture com colher bailarina", "Adicione a Pink Lemonade e mexa levemente com a colher bailarina", "Finalize com a guarnição"], "solsticio": ["Gele o copo e prepare a guarnição", "Bata os ingredientes na coqueteleira", "Sirva sobre o copo com gelo, em coagem simples", "Finalize com a guarnição"], "veltet berries": ["Gele o copo e adicione 120ml do pré-batch", "Adicione um gelo 50x65", "Guarneça o cocktail"], "carajillo": ["Gele o copo e prepare a guarnição"], "pina colada": ["Gele o copo e prepare a guarnição", "Bata todos os ingredientes em uma coqueteleira", "Sirva no copo sobre o gelo novo", "Finalize com a guarnição"], "aperol spritz": ["Gele a taça e prepare a guarnição", "Adicione gelo, Aperol e espumante e mexa levemente", "Complete com gelo e água com gás", "Mexa novamente", "Finalize com a guarnição"], "g t": ["Gele a taça e prepare a guarnição", "Adicione gelo, gin e complete com água tônica"], "limoncello spritz": ["Gele a taça e prepare a guarnição", "Na taça de Gin, adicione gelo e todos os ingredientes, exceto o espumante", "Complete com o espumante", "Finalize com a guarnição"], "luci": ["Gele o copo com gelo antes de servir", "No mini tin, macere a 1/2 tangerina", "Adicione os demais ingredientes + gelo e bata", "Sirva em coagem dupla sobre gelo comum", "Aromatize com zest de limão siciliano", "Finalize com a guarnição"], "producao velvet berries": ["Porcione todos os ingredientes em recipientes pequenos", "Bata os ingredientes da parte 1 com mixer de mão e coe bem", "Num recipiente grande misture os ingredientes da parte 2 (leite)", "Adicione devagar a parte 1 por cima da parte 2", "Misture devagar apenas duas vezes com a bailarina", "Geladeira por 40min", "Coe em filtro de papel, sem pressionar", "Envase e etiquete — manter sempre gelado"], "xarope simples": ["Adicione os dois ingredientes em uma panela e misture com um mixer de mão", "Leve ao fogo baixo até dissolver os grãos de açúcar", "Etiquetar e envasar a produção"]};
@@ -952,7 +1005,7 @@ var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", 
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, st: r.status, d: d }; }); })
       .catch(function () { return { ok: false, st: 0, d: {} }; });
   }
-  var EVS = [], REC = null, HOJE = '';
+  var EVS = [], REC = null, HOJE = '', PES = null;
   function sel() { var m = /^#(\d+)$/.exec(location.hash); return m ? Number(m[1]) : null; }
   function desenha() {
     var id = sel(), ev = EVS.filter(function (e) { return e.id === id; })[0];
@@ -972,17 +1025,19 @@ var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", 
       h += '<div class="ev-acoes"><button type="button" class="ev-btn" data-ev-pdf>Exportar PDF</button><button type="button" class="ev-btn" data-ev-xlsx>Exportar Excel</button>' +
         '<a class="ev-btn sec" href="app.html#/eventos/' + ev.id + '">Editar no site mobile</a></div>';
       if (!REC) h += '<p class="ev-aviso">As fichas não carregaram agora: o relatório sai sem a conta de insumos.</p>';
-      h += '<div class="ev-folha">' + EVX.html(EVX.monta(ev, REC, null, EV_PREP)) + '</div>';
+      h += '<div class="ev-folha">' + EVX.html(EVX.monta(ev, REC, null, EV_PREP, PES)) + '</div>';
     }
     palco.innerHTML = h + '</div></div>';
     palco.querySelectorAll('[data-ev]').forEach(function (b) {
       b.addEventListener('click', function () { location.hash = '#' + b.getAttribute('data-ev'); });
     });
     var pdf = palco.querySelector('[data-ev-pdf]'), xl = palco.querySelector('[data-ev-xlsx]');
-    if (pdf) pdf.addEventListener('click', function () { EVX.imprime(EVX.monta(ev, REC, null, EV_PREP)); });
-    if (xl) xl.addEventListener('click', function () { var R = EVX.monta(ev, REC, null, EV_PREP); EVX.baixa(EVX.xlsx(R), EVX.nomeArquivo(R, 'xlsx')); });
+    if (pdf) pdf.addEventListener('click', function () { EVX.imprime(EVX.monta(ev, REC, null, EV_PREP, PES)); });
+    if (xl) xl.addEventListener('click', function () { var R = EVX.monta(ev, REC, null, EV_PREP, PES); EVX.baixa(EVX.xlsx(R), EVX.nomeArquivo(R, 'xlsx')); });
   }
-  Promise.all([api('/api/eventos'), api('/api/eventos/receitas')]).then(function (rs) {
+  // Cadastro de pessoas: só responde para quem monta o evento (eventos.pessoas);
+  // para os outros o relatório sai sem WhatsApp e e-mail.
+  Promise.all([api('/api/eventos'), api('/api/eventos/receitas'), api('/api/eventos/pessoas')]).then(function (rs) {
     var re = rs[0];
     if (!re.ok) {
       palco.innerHTML = '<p class="sub">' + esc(re.st === 0 ? 'Sem conexão agora.' : (re.d && re.d.erro) || 'Não consegui carregar os eventos.') + '</p>';
@@ -990,6 +1045,7 @@ var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", 
     }
     EVS = re.d.eventos || []; HOJE = re.d.hoje || '';
     REC = rs[1].ok ? rs[1].d : null;
+    PES = rs[2].ok && rs[2].d && rs[2].d.pessoas ? rs[2].d.pessoas : null;
     desenha();
     window.addEventListener('hashchange', desenha);
   });
