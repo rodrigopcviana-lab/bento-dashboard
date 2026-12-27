@@ -519,7 +519,9 @@ var EVX = (function () {
     var d = new Date(), z = function (n) { return ('0' + n).slice(-2); };
     return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + z(d.getHours()) + 'h' + z(d.getMinutes());
   }
-  function fonteTxt(f) { return f === 'Baliza de mercado' ? 'baliza de mercado' : f === 'Média do mercado' ? 'média do mercado' : f === 'Compra' ? 'compra' : ''; }
+  // Custo tirado da web é "baliza de mercado" (regra do Rodrigo, 26/12/2026),
+  // inclusive o valor antigo "Média do mercado" do Notion.
+  function fonteTxt(f) { return f === 'Baliza de mercado' || f === 'Média do mercado' ? 'baliza de mercado' : f === 'Compra' ? 'compra' : ''; }
 
   // Plano salvo (coluna plano da tabela eventos), sempre no mesmo formato.
   function plano(x) {
@@ -697,8 +699,7 @@ var EVX = (function () {
       var un = l.volume ? Math.ceil(l.ml / l.volume - 1e-9) : null;
       var c = custos && un != null && l.garrafa != null && l.garrafa > 0 ? Math.round(un * l.garrafa * 100) / 100 : null;
       if (custos) { if (c == null) faltam++; else { total += c; consumo += l.ml * l.rsml; } }
-      if (l.fonte === 'Baliza de mercado') baliza = true;
-      if (l.fonte === 'Média do mercado') media = true;
+      if (l.fonte === 'Baliza de mercado' || l.fonte === 'Média do mercado') baliza = true;
       return { insumo: l.insumo, ml: l.ml, volume: l.volume, un: un, garrafa: custos ? l.garrafa : null, custo: c, fonte: custos ? l.fonte : null };
     });
     var nosLotes = {};
@@ -729,7 +730,6 @@ var EVX = (function () {
     if (R.custos && c.faltam) n.push(c.faltam + (c.faltam === 1 ? ' insumo sem custo' : ' insumos sem custo') + ' no banco de insumos: sem total, porque custo parcial parece barato.');
     if (c.consumo != null) n.push('O que os drinks consomem de fato (ml × custo por ml): ' + brl(c.consumo) + '. A diferença é a sobra das embalagens.');
     if (c.baliza) n.push('Baliza de mercado = preço de referência tirado da web, não é custo real praticado nem o que o comprador do Bento vai pagar.');
-    if (c.media) n.push('Média do mercado é custo provisório, até Suprimentos lançar a nota de compra.');
     if (c.semQtd.length) n.push('Sem quantidade na ficha, fora da soma: ' + c.semQtd.join(', ') + '.');
     if (c.semFicha.length) n.push('Receita que não está mais no Notion, fora da soma: ' + c.semFicha.join(', ') + '.');
     return n;
