@@ -511,7 +511,24 @@ var EVX = (function () {
     m = m || {};
     var o = { formato: m.formato === 'fechado' || m.formato === 'aberto' ? m.formato : null };
     CAMPOS_M.forEach(function (k) { var v = m[k]; o[k] = v == null || v === '' || !isFinite(Number(v)) ? null : Number(v); });
+    o.inicio = horaOk(m.inicio); o.fim = horaOk(m.fim);
+    var hc = horasEntre(o.inicio, o.fim);
+    if (hc != null) o.horas = hc;
     return o;
+  }
+  // Horas de bar aberto pelo início e fim (27/12/2026, pedido do Rodrigo):
+  // fim igual ou antes do início é no dia seguinte (o Réveillon vira a noite).
+  function horaOk(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : null; }
+  function horasEntre(a, b) {
+    if (!a || !b) return null;
+    var m = function (x) { return Number(x.slice(0, 2)) * 60 + Number(x.slice(3)); };
+    var d = ((m(b) - m(a)) + 1440) % 1440 || 1440;
+    return Math.round(d / 60 * 100) / 100;
+  }
+  function horasTxt(h) {
+    if (h == null) return '';
+    var t = Math.round(h * 60), hh = Math.floor(t / 60), mm = t % 60;
+    return hh + ' h' + (mm ? ' ' + mm + ' min' : '');
   }
   // Estimativa de coquetéis (27/12/2026): demanda = pessoas × horas de bar
   // aberto × consumo por pessoa por hora; capacidade = bartenders × horas de
@@ -523,8 +540,8 @@ var EVX = (function () {
     var dem = m.pessoas != null && m.horas != null && m.consumo != null ? Math.round(m.pessoas * m.horas * m.consumo) : null;
     var cap = m.bartenders != null && hb != null && m.ritmo != null ? Math.round(m.bartenders * hb * m.ritmo) : null;
     var faltaD = [], faltaC = [];
-    if (m.pessoas == null) faltaD.push(m.formato === 'fechado' ? 'convidados contratados' : 'público estimado');
-    if (m.horas == null) faltaD.push('horas de bar aberto');
+    if (m.pessoas == null) faltaD.push(m.formato === 'fechado' ? 'convidados contratados' : m.formato === 'aberto' ? 'público estimado' : 'pessoas');
+    if (m.horas == null) faltaD.push('quando o bar abre e fecha');
     if (m.consumo == null) faltaD.push('consumo por pessoa por hora');
     if (m.bartenders == null) faltaC.push('bartenders');
     if (hb == null) faltaC.push('horas dos bartenders');
@@ -647,11 +664,12 @@ var EVX = (function () {
       h += tab([{ t: 'Métrica' }, { t: 'Valor', n: 1 }], [
         ['Formato', M.formato === 'fechado' ? 'fechado (convidados contratados)' : M.formato === 'aberto' ? 'aberto (ingressos)' : '—'],
         [M.formato === 'fechado' ? 'Convidados contratados' : 'Público estimado', vv(M.pessoas)],
-        ['Horas de bar aberto', vv(M.horas, ' h')],
+        ['Bar aberto', M.inicio && M.fim ? M.inicio.replace(':', 'h') + ' às ' + M.fim.replace(':', 'h') : '—'],
+        ['Horas de bar aberto', M.horas == null ? '—' : horasTxt(M.horas)],
         ['Consumo por pessoa por hora', vv(M.consumo)],
         ['Demanda (pessoas × horas × consumo)', vv(E.demanda)],
         ['Bartenders', vv(M.bartenders)],
-        ['Horas de cada bartender', vv(E.hb, ' h') + (M.horas_bartender == null && E.hb != null ? ' (as do bar)' : '')],
+        ['Horas de cada bartender', (E.hb == null ? '—' : horasTxt(E.hb)) + (M.horas_bartender == null && E.hb != null ? ' (as do bar)' : '')],
         ['Drinks por bartender por hora', vv(M.ritmo)],
         ['Capacidade (bartenders × horas × drinks/h)', vv(E.capacidade)]
       ].map(function (l) { return '<tr><td>' + esc(l[0]) + '</td><td class="n">' + esc(l[1]) + '</td></tr>'; }));
@@ -758,7 +776,8 @@ var EVX = (function () {
     var E = R.est, M = E.m;
     l1.push([], [T('Métricas do evento'), T('Valor')]);
     [['Formato', M.formato === 'fechado' ? 'fechado (convidados contratados)' : M.formato === 'aberto' ? 'aberto (ingressos)' : ''],
-      [M.formato === 'fechado' ? 'Convidados contratados' : 'Público estimado', M.pessoas], ['Horas de bar aberto', M.horas],
+      [M.formato === 'fechado' ? 'Convidados contratados' : 'Público estimado', M.pessoas],
+      ['Bar aberto', M.inicio && M.fim ? M.inicio.replace(':', 'h') + ' às ' + M.fim.replace(':', 'h') : null], ['Horas de bar aberto', M.horas],
       ['Consumo por pessoa por hora', M.consumo], ['Demanda (pessoas × horas × consumo)', E.demanda], ['Bartenders', M.bartenders],
       ['Horas de cada bartender', E.hb], ['Drinks por bartender por hora', M.ritmo], ['Capacidade (bartenders × horas × drinks/h)', E.capacidade]
     ].forEach(function (l) { l1.push([l[0], l[1] == null ? '' : l[1]]); });
@@ -855,7 +874,7 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
+  return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
 })();
 
 
