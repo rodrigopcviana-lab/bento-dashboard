@@ -3366,7 +3366,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'smhedmasmghc';
+  var APP_BUILD = 'bphmmgaejcpm';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -3554,6 +3554,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // com id maior que o anterior (data + letra). `tela` ou `pode` limitam a quem
   // tem aquela tela ou permissão.
   var NOVIDADES = [
+    { id: '2026-12-27c', t: 'Evento em PDF e Excel', d: 'Na página do evento, os botões PDF e Excel exportam tudo o que está salvo: dados do evento, cardápio, compra de insumos (com custo para a administração), lotes, utensílios e equipe. No computador, a nova página Eventos mostra o mesmo e exporta igual.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27b', t: 'Evento: busca de receitas, checklist e equipe', d: 'Na página do evento, cada linha do cardápio e dos lotes tem busca: digite o nome e, se quiser, escolha a categoria para filtrar. "Nova linha" fica embaixo. Entraram também o checklist de utensílios e equipamentos (busque no catálogo ou escreva o item e marque quando estiver separado) e a equipe do evento, com nome e função.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27a', t: 'Página do evento com calculadoras', d: 'Em Eventos, toque no evento para abrir a página dele. Lá ficam a compra de insumos (escolha o cardápio e quantas vezes cada receita vai ser feita, e o app soma os insumos pelas fichas e diz quantas embalagens comprar) e a produção por lotes (Lote 1 e o botão Mais um lote, cada um com o que separar). Maître e administração salvam o cardápio e os lotes.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-23b', t: 'Filtro de fornecedor nas Reposições', d: 'Na loja do orçamento, escolha o fornecedor (Mercado Livre e os que estão no cadastro de cada item) para ver só o que se compra dele. No computador, a página Reposições faz o mesmo, com o mesmo orçamento.', tela: 'reposicoes', pode: 'reposicoes.orcamentos' },
@@ -3980,9 +3981,37 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   }
   var EVP = null; // { id, plano, sujo }
   function evNum(v, casas) { return (Math.round(v * Math.pow(10, casas || 0)) / Math.pow(10, casas || 0)).toLocaleString('pt-BR', { maximumFractionDigits: casas || 0 }); }
-  function evPlanoDe(x) {
+  // Plano e soma vêm do relatório comum (bento/eventos_comum.js, colado
+  // aqui pelo gera.py), o mesmo da página Eventos do computador.
+  // Relatório do evento: PDF e Excel (27/12/2026, pedido do Rodrigo).
+// Um código só para os dois sites: app_piloto/gera.py cola este arquivo no
+// site mobile (marca EVENTOS_COMUM em casca.html) e bento/portal_gen.py na
+// página Eventos do computador. Só usa o que está salvo no plano do evento e
+// nas fichas do Notion (GET /api/eventos/receitas): nada de palpite.
+// Sem o símbolo da moeda escrito junto no código: a trava do repo público
+// barra a página inteira se ele aparecer.
+var EVX = (function () {
+  var MOEDA = 'R' + '$';
+  var DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function num(v, casas) { var m = Math.pow(10, casas || 0); return (Math.round(v * m) / m).toLocaleString('pt-BR', { maximumFractionDigits: casas || 0 }); }
+  function brl(v) { return MOEDA + ' ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function dataBr(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; }
+  function dataLonga(iso) {
+    var p = String(iso || '').split('-').map(Number);
+    if (p.length !== 3) return '';
+    return DIAS[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()] + ', ' + dataBr(iso);
+  }
+  function agora() {
+    var d = new Date(), z = function (n) { return ('0' + n).slice(-2); };
+    return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + z(d.getHours()) + 'h' + z(d.getMinutes());
+  }
+  function fonteTxt(f) { return f === 'Baliza de mercado' ? 'baliza de mercado' : f === 'Média do mercado' ? 'média do mercado' : f === 'Compra' ? 'compra' : ''; }
+
+  // Plano salvo (coluna plano da tabela eventos), sempre no mesmo formato.
+  function plano(x) {
     var p = null;
-    try { p = x.plano ? JSON.parse(x.plano) : null; } catch (e) { p = null; }
+    try { p = x && x.plano ? (typeof x.plano === 'string' ? JSON.parse(x.plano) : x.plano) : null; } catch (e) { p = null; }
     p = p || {};
     return {
       cardapio: (p.cardapio || []).map(function (i) { return { r: i.r, q: i.q || 0 }; }),
@@ -3993,16 +4022,17 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       equipe: (p.equipe || []).map(function (i) { return { nome: i.nome || '', funcao: i.funcao || '' }; })
     };
   }
-  // Soma os insumos de uma lista [{r, q}] com as fichas. Volta as linhas por
-  // insumo e o que não dá para somar (receita fora do Notion, linha sem qtd).
-  function evSoma(itens, porNome) {
+
+  // Soma os insumos de [{r, q}] pelas fichas. Linha sem quantidade e receita
+  // fora do Notion ficam listadas à parte, fora da soma.
+  function soma(itens, porNome) {
     var ins = {}, ordem = [], semQtd = [], semFicha = [];
     itens.forEach(function (it) {
       if (!it.r || !(it.q > 0)) return;
       var f = porNome[it.r];
       if (!f) { semFicha.push(it.r); return; }
       f.linhas.forEach(function (l) {
-        if (l.qtd == null) { semQtd.push(l.insumo + ' (' + it.r + ')'); return; }
+        if (l.qtd == null) { var t = l.insumo + ' (' + it.r + ')'; if (semQtd.indexOf(t) < 0) semQtd.push(t); return; }
         var a = ins[l.insumo];
         if (!a) { a = ins[l.insumo] = { insumo: l.insumo, ml: 0, volume: l.volume, garrafa: l.garrafa, fonte: l.fonte, rsml: l.garrafa != null && l.volume ? l.garrafa / l.volume : null }; ordem.push(l.insumo); }
         a.ml += l.qtd * it.q;
@@ -4011,6 +4041,280 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     ordem.sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
     return { linhas: ordem.map(function (k) { return ins[k]; }), semQtd: semQtd, semFicha: semFicha };
   }
+
+  // Tudo o que o relatório mostra, já calculado. ev = linha de GET /api/eventos;
+  // d = resposta de GET /api/eventos/receitas (ou null, sem fichas); P = plano.
+  function monta(ev, d, P) {
+    P = P || plano(ev);
+    var porNome = {}, custos = !!(d && d.custos);
+    ((d && d.fichas) || []).forEach(function (f) { porNome[f.nome] = f; });
+    var s = soma(P.cardapio, porNome), faltam = 0, total = 0, consumo = 0, baliza = false, media = false;
+    var compra = s.linhas.map(function (l) {
+      var un = l.volume ? Math.ceil(l.ml / l.volume - 1e-9) : null;
+      var c = custos && un != null && l.garrafa != null && l.garrafa > 0 ? Math.round(un * l.garrafa * 100) / 100 : null;
+      if (custos) { if (c == null) faltam++; else { total += c; consumo += l.ml * l.rsml; } }
+      if (l.fonte === 'Baliza de mercado') baliza = true;
+      if (l.fonte === 'Média do mercado') media = true;
+      return { insumo: l.insumo, ml: l.ml, volume: l.volume, un: un, garrafa: custos ? l.garrafa : null, custo: c, fonte: custos ? l.fonte : null };
+    });
+    var nosLotes = {};
+    var lotes = P.lotes.map(function (l) {
+      l.itens.forEach(function (i) { if (i.r) nosLotes[i.r] = (nosLotes[i.r] || 0) + (i.q || 0); });
+      var sl = soma(l.itens, porNome);
+      return { nome: l.nome, itens: l.itens.filter(function (i) { return i.r; }), separar: sl.linhas.map(function (x) { return { insumo: x.insumo, ml: x.ml, emb: x.volume ? x.ml / x.volume : null }; }), semQtd: sl.semQtd };
+    });
+    var cardapio = P.cardapio.filter(function (i) { return i.r; }).map(function (i) {
+      return { r: i.r, q: i.q, cats: porNome[i.r] ? (porNome[i.r].categorias || []).join(', ') : '' };
+    });
+    return {
+      ev: ev, custos: custos, temFichas: !!(d && d.fichas), cardapio: cardapio,
+      compra: { linhas: compra, total: custos && !faltam && compra.length ? Math.round(total * 100) / 100 : null, faltam: faltam,
+        consumo: custos && !faltam && compra.length ? Math.round(consumo * 100) / 100 : null, baliza: custos && baliza, media: custos && media, semQtd: s.semQtd, semFicha: s.semFicha },
+      lotes: lotes,
+      conf: cardapio.filter(function (i) { return i.q > 0; }).map(function (i) { var t = nosLotes[i.r] || 0; return { r: i.r, cardapio: i.q, lotes: t, dif: t - i.q }; }),
+      checklist: P.checklist.filter(function (i) { return i.item; }),
+      equipe: P.equipe.filter(function (i) { return i.nome || i.funcao; }),
+      gerado: agora()
+    };
+  }
+  function notasCompra(R) {
+    var n = [], c = R.compra;
+    if (c.linhas.length) n.push('Comprar = total ÷ volume da embalagem, arredondado para cima.');
+    if (R.custos && c.faltam) n.push(c.faltam + (c.faltam === 1 ? ' insumo sem custo' : ' insumos sem custo') + ' no banco de insumos: sem total, porque custo parcial parece barato.');
+    if (c.consumo != null) n.push('O que os drinks consomem de fato (ml × custo por ml): ' + brl(c.consumo) + '. A diferença é a sobra das embalagens.');
+    if (c.baliza) n.push('Baliza de mercado = preço de referência tirado da web, não é custo real praticado nem o que o comprador do Bento vai pagar.');
+    if (c.media) n.push('Média do mercado é custo provisório, até Suprimentos lançar a nota de compra.');
+    if (c.semQtd.length) n.push('Sem quantidade na ficha, fora da soma: ' + c.semQtd.join(', ') + '.');
+    if (c.semFicha.length) n.push('Receita que não está mais no Notion, fora da soma: ' + c.semFicha.join(', ') + '.');
+    return n;
+  }
+  function infoEv(ev) {
+    var i = [];
+    if (ev.tipo) i.push(ev.tipo);
+    if (ev.hora) i.push(String(ev.hora).replace(':', 'h'));
+    if (ev.pessoas != null) i.push(ev.pessoas + ' pessoas');
+    return i;
+  }
+
+  // Cores em rgb() de propósito: o tema do site troca os hex da paleta por
+  // variáveis, e o relatório (papel branco e PDF) precisa das cores fixas.
+  var CSS = '.evx{font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:rgb(31,27,22)}' +
+    '.evx h1{font-size:22px;margin:0 0 2px}.evx .sub{color:rgb(92,84,70);margin:0 0 10px}' +
+    '.evx h2{font-size:15px;margin:18px 0 6px;padding-bottom:3px;border-bottom:2px solid rgb(148,96,30);color:rgb(31,27,22);text-transform:none;letter-spacing:0}' +
+    '.evx h3{font-size:13.5px;margin:12px 0 4px}' +
+    '.evx table{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 6px}' +
+    '.evx th{text-align:left;font-weight:600;color:rgb(92,84,70);border-bottom:1.5px solid rgb(204,204,204);padding:4px 6px}' +
+    '.evx td{border-bottom:1px solid rgb(226,221,211);padding:4px 6px;vertical-align:top}.evx td small{display:block;color:rgb(125,115,99);font-size:11.5px}' +
+    '.evx .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}' +
+    '.evx tfoot td{font-weight:700;border-top:1.5px solid rgb(204,204,204)}' +
+    '.evx .obs{white-space:pre-line;margin:6px 0}.evx .nota{color:rgb(92,84,70);font-size:12px;margin:4px 0}' +
+    '.evx .vazio{color:rgb(125,115,99);font-style:italic}.evx .rod{color:rgb(125,115,99);font-size:11.5px;margin-top:16px}' +
+    '.evx .ok{color:rgb(31,90,57);font-weight:600}.evx .lote{break-inside:avoid}';
+
+  // HTML do relatório: o mesmo para a tela do computador e para o PDF.
+  function html(R) {
+    var ev = R.ev, h = '<div class="evx"><style>' + CSS + '</style>';
+    h += '<h1>' + esc(ev.titulo) + '</h1><p class="sub">' + esc([dataLonga(ev.data)].concat(infoEv(ev)).join(' · ')) + '</p>';
+    if (ev.obs) h += '<p class="obs">' + esc(ev.obs) + '</p>';
+    var tab = function (cab, linhas, pe) {
+      return '<table><thead><tr>' + cab.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        linhas.join('') + '</tbody>' + (pe || '') + '</table>';
+    };
+    h += '<h2>Cardápio</h2>' + (R.cardapio.length ? tab([{ t: 'Receita' }, { t: 'Vezes', n: 1 }], R.cardapio.map(function (i) {
+      return '<tr><td>' + esc(i.r) + (i.cats ? '<small>' + esc(i.cats) + '</small>' : '') + '</td><td class="n">' + num(i.q) + '</td></tr>';
+    })) : '<p class="vazio">Cardápio ainda não montado.</p>');
+    h += '<h2>Compra de insumos</h2>';
+    if (!R.temFichas) h += '<p class="vazio">As fichas não carregaram: sem a conta de insumos.</p>';
+    else if (!R.compra.linhas.length) h += '<p class="vazio">Sem receitas com quantidade no cardápio.</p>';
+    else {
+      var cab = [{ t: 'Insumo' }, { t: 'Total ml', n: 1 }, { t: 'Comprar', n: 1 }];
+      if (R.custos) cab.push({ t: 'Custo', n: 1 });
+      h += tab(cab, R.compra.linhas.map(function (l) {
+        var sub = [l.volume ? 'embalagem de ' + num(l.volume) + ' ml' : 'sem volume da embalagem'];
+        if (R.custos && l.garrafa != null) sub.push(brl(l.garrafa) + ' a embalagem');
+        if (R.custos && fonteTxt(l.fonte) && l.fonte !== 'Compra') sub.push(fonteTxt(l.fonte));
+        return '<tr><td>' + esc(l.insumo) + '<small>' + esc(sub.join(' · ')) + '</small></td><td class="n">' + num(l.ml, 1) + '</td><td class="n">' +
+          (l.un != null ? l.un + ' un.' : '—') + '</td>' + (R.custos ? '<td class="n">' + (l.custo != null ? esc(brl(l.custo)) : 'sem custo') + '</td>' : '') + '</tr>';
+      }), R.compra.total != null ? '<tfoot><tr><td colspan="3">Total da compra</td><td class="n">' + esc(brl(R.compra.total)) + '</td></tr></tfoot>' : '');
+    }
+    notasCompra(R).forEach(function (n) { h += '<p class="nota">' + esc(n) + '</p>'; });
+    h += '<h2>Produção por lotes</h2>';
+    var algum = R.lotes.some(function (l) { return l.itens.length; });
+    if (!algum) h += '<p class="vazio">Lotes ainda não montados.</p>';
+    else R.lotes.forEach(function (l) {
+      h += '<div class="lote"><h3>' + esc(l.nome) + '</h3>' + (l.itens.length ? tab([{ t: 'Receita' }, { t: 'Vezes', n: 1 }], l.itens.map(function (i) {
+        return '<tr><td>' + esc(i.r) + '</td><td class="n">' + num(i.q || 0) + '</td></tr>';
+      })) : '<p class="vazio">Sem receitas neste lote.</p>');
+      if (l.separar.length) h += tab([{ t: 'Separar' }, { t: 'ml', n: 1 }, { t: 'Embalagens', n: 1 }], l.separar.map(function (x) {
+        return '<tr><td>' + esc(x.insumo) + '</td><td class="n">' + num(x.ml, 1) + '</td><td class="n">' + (x.emb != null ? num(x.emb, 1) : '—') + '</td></tr>';
+      }));
+      if (l.semQtd.length) h += '<p class="nota">Sem quantidade na ficha, fora da soma: ' + esc(l.semQtd.join(', ')) + '.</p>';
+      h += '</div>';
+    });
+    if (algum && R.conf.length) h += '<h3>Lotes contra o cardápio</h3>' + tab([{ t: 'Receita' }, { t: 'Nos lotes', n: 1 }, { t: 'Situação', n: 1 }], R.conf.map(function (c) {
+      return '<tr><td>' + esc(c.r) + '</td><td class="n">' + num(c.lotes) + ' de ' + num(c.cardapio) + '</td><td class="n">' + (c.dif < 0 ? 'faltam ' + num(-c.dif) : c.dif > 0 ? 'passa ' + num(c.dif) : 'fechado') + '</td></tr>';
+    }));
+    var feitos = R.checklist.filter(function (i) { return i.ok; }).length;
+    h += '<h2>Utensílios e equipamentos' + (R.checklist.length ? ' · ' + feitos + ' de ' + R.checklist.length + ' separados' : '') + '</h2>' +
+      (R.checklist.length ? tab([{ t: 'Item' }, { t: 'Qtd', n: 1 }, { t: 'Separado', n: 1 }], R.checklist.map(function (i) {
+        return '<tr><td>' + esc(i.item) + '</td><td class="n">' + (i.qtd != null ? num(i.qtd) : '—') + '</td><td class="n">' + (i.ok ? '<span class="ok">sim</span>' : 'não') + '</td></tr>';
+      })) : '<p class="vazio">Checklist vazio.</p>');
+    h += '<h2>Equipe do evento</h2>' + (R.equipe.length ? tab([{ t: 'Nome' }, { t: 'Função' }], R.equipe.map(function (p) {
+      return '<tr><td>' + esc(p.nome) + '</td><td>' + esc(p.funcao) + '</td></tr>';
+    })) : '<p class="vazio">Equipe ainda não montada.</p>');
+    h += '<p class="rod">Portal do Bar · Bento. Exportado em ' + esc(R.gerado) + ', com as fichas e os custos do Notion desse momento.</p></div>';
+    return h;
+  }
+
+  // --- Excel (.xlsx) sem biblioteca: zip sem compressão, uma aba por parte ---
+  var CRC = null;
+  function crc32(u8) {
+    if (!CRC) { CRC = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; } }
+    var x = -1;
+    for (var i = 0; i < u8.length; i++) x = CRC[(x ^ u8[i]) & 255] ^ (x >>> 8);
+    return (x ^ -1) >>> 0;
+  }
+  function zip(arqs) {
+    var enc = new TextEncoder(), partes = [], central = [], pos = 0, d = new Date();
+    var hora = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dia = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    arqs.forEach(function (a) {
+      var nome = enc.encode(a[0]), dados = enc.encode(a[1]), crc = crc32(dados);
+      var l = new Uint8Array(30 + nome.length), v = new DataView(l.buffer);
+      v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0800, true); v.setUint16(10, hora, true); v.setUint16(12, dia, true);
+      v.setUint32(14, crc, true); v.setUint32(18, dados.length, true); v.setUint32(22, dados.length, true); v.setUint16(26, nome.length, true);
+      l.set(nome, 30);
+      var c = new Uint8Array(46 + nome.length), w = new DataView(c.buffer);
+      w.setUint32(0, 0x02014b50, true); w.setUint16(4, 20, true); w.setUint16(6, 20, true); w.setUint16(8, 0x0800, true);
+      w.setUint16(12, hora, true); w.setUint16(14, dia, true); w.setUint32(16, crc, true); w.setUint32(20, dados.length, true); w.setUint32(24, dados.length, true);
+      w.setUint16(28, nome.length, true); w.setUint32(42, pos, true);
+      c.set(nome, 46);
+      partes.push(l, dados); central.push(c); pos += l.length + dados.length;
+    });
+    var tam = central.reduce(function (s, x) { return s + x.length; }, 0), fim = new Uint8Array(22), e = new DataView(fim.buffer);
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, arqs.length, true); e.setUint16(10, arqs.length, true); e.setUint32(12, tam, true); e.setUint32(16, pos, true);
+    return new Blob(partes.concat(central, [fim]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  function x(s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  var COL = 'ABCDEFGHIJ';
+  // Estilos: 0 normal, 1 negrito, 2 moeda, 3 moeda negrito, 4 título, 5 cabeçalho, 6 nota, 7 uma casa decimal.
+  function aba(nome, larguras, linhas) {
+    var r = 0, xml = linhas.map(function (lin) {
+      r++;
+      return '<row r="' + r + '">' + (lin || []).map(function (c, i) {
+        if (c == null || c === '') return '';
+        var ref = COL[i] + r, o = typeof c === 'object' ? c : (typeof c === 'number' ? { n: c } : { t: c });
+        return o.n != null ? '<c r="' + ref + '"' + (o.s ? ' s="' + o.s + '"' : '') + '><v>' + o.n + '</v></c>'
+          : '<c r="' + ref + '" t="inlineStr"' + (o.s ? ' s="' + o.s + '"' : '') + '><is><t xml:space="preserve">' + x(o.t) + '</t></is></c>';
+      }).join('') + '</row>';
+    }).join('');
+    return { nome: nome, xml: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>' +
+      larguras.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') +
+      '</cols><sheetData>' + xml + '</sheetData></worksheet>' };
+  }
+  function xlsx(R) {
+    var ev = R.ev, T = function (t) { return { t: t, s: 5 }; }, B = function (t) { return { t: t, s: 1 }; }, N = function (t) { return { t: t, s: 6 }; };
+    var l1 = [[{ t: ev.titulo, s: 4 }], [B('Data'), dataLonga(ev.data)]];
+    if (ev.hora) l1.push([B('Hora'), String(ev.hora).replace(':', 'h')]);
+    if (ev.tipo) l1.push([B('Tipo'), ev.tipo]);
+    if (ev.pessoas != null) l1.push([B('Pessoas'), ev.pessoas]);
+    if (ev.obs) String(ev.obs).split(/\n+/).forEach(function (p, i) { if (p.trim()) l1.push([i ? '' : B('Observações'), p.trim()]); });
+    l1.push([], [T('Cardápio'), T('Categoria'), T('Vezes')]);
+    R.cardapio.forEach(function (i) { l1.push([i.r, i.cats, i.q]); });
+    if (!R.cardapio.length) l1.push([N('Cardápio ainda não montado.')]);
+    if (R.conf.length && R.lotes.some(function (l) { return l.itens.length; })) {
+      l1.push([], [T('Lotes contra o cardápio'), T('No cardápio'), T('Nos lotes'), T('Diferença')]);
+      R.conf.forEach(function (c) { l1.push([c.r, c.cardapio, c.lotes, c.dif]); });
+    }
+    l1.push([], [N('Exportado em ' + R.gerado + ', com as fichas e os custos do Notion desse momento.')]);
+    var cab = [T('Insumo'), T('Total ml'), T('Embalagem ml'), T('Comprar (un.)')];
+    if (R.custos) cab.push(T('Preço da embalagem'), T('Custo'), T('Fonte do custo'));
+    var l2 = [[{ t: 'Compra de insumos · ' + ev.titulo, s: 4 }], [], cab];
+    R.compra.linhas.forEach(function (l) {
+      var lin = [l.insumo, { n: Math.round(l.ml * 10) / 10, s: 7 }, l.volume != null ? l.volume : '', l.un != null ? l.un : ''];
+      if (R.custos) lin.push(l.garrafa != null ? { n: l.garrafa, s: 2 } : '', l.custo != null ? { n: l.custo, s: 2 } : 'sem custo', fonteTxt(l.fonte));
+      l2.push(lin);
+    });
+    if (R.compra.total != null) l2.push(['', '', '', '', B('Total da compra'), { n: R.compra.total, s: 3 }]);
+    if (!R.compra.linhas.length) l2.push([N(R.temFichas ? 'Sem receitas com quantidade no cardápio.' : 'As fichas não carregaram: sem a conta de insumos.')]);
+    notasCompra(R).forEach(function (n) { l2.push([N(n)]); });
+    var l3 = [[{ t: 'Produção por lotes · ' + ev.titulo, s: 4 }]];
+    R.lotes.forEach(function (l) {
+      l3.push([], [{ t: l.nome, s: 1 }], [T('Receita'), T('Vezes')]);
+      l.itens.forEach(function (i) { l3.push([i.r, i.q || 0]); });
+      if (!l.itens.length) l3.push([N('Sem receitas neste lote.')]);
+      if (l.separar.length) { l3.push([T('Separar'), T('ml'), T('Embalagens')]); l.separar.forEach(function (s) { l3.push([s.insumo, { n: Math.round(s.ml * 10) / 10, s: 7 }, s.emb != null ? { n: Math.round(s.emb * 10) / 10, s: 7 } : '']); }); }
+      if (l.semQtd.length) l3.push([N('Sem quantidade na ficha, fora da soma: ' + l.semQtd.join(', ') + '.')]);
+    });
+    var l4 = [[{ t: 'Utensílios e equipamentos · ' + ev.titulo, s: 4 }], [], [T('Item'), T('Quantidade'), T('Separado')]];
+    R.checklist.forEach(function (i) { l4.push([i.item, i.qtd != null ? i.qtd : '', i.ok ? 'sim' : 'não']); });
+    if (!R.checklist.length) l4.push([N('Checklist vazio.')]);
+    var l5 = [[{ t: 'Equipe · ' + ev.titulo, s: 4 }], [], [T('Nome'), T('Função')]];
+    R.equipe.forEach(function (p) { l5.push([p.nome, p.funcao]); });
+    if (!R.equipe.length) l5.push([N('Equipe ainda não montada.')]);
+    var abas = [aba('Evento', [34, 40, 14, 14], l1), aba('Compra', [34, 12, 14, 14, 18, 14, 20], l2), aba('Lotes', [34, 12, 12], l3),
+      aba('Utensílios', [40, 12, 12], l4), aba('Equipe', [30, 26], l5)];
+    var moeda = '&quot;R' + '$&quot;\\ #,##0.00';
+    var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<numFmts count="2"><numFmt numFmtId="164" formatCode="' + moeda + '"/><numFmt numFmtId="165" formatCode="#,##0.0"/></numFmts>' +
+      '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="14"/><name val="Calibri"/></font><font><i/><sz val="11"/><color rgb="FF8A8178"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFF1E6D2"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8">' +
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>' +
+      '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
+      '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      abas.map(function (a, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>';
+    var wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      abas.map(function (a, i) { return '<sheet name="' + a.nome + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>';
+    var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      abas.map(function (a, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+      '<Relationship Id="rId' + (abas.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+    return zip([
+      ['[Content_Types].xml', ct],
+      ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml', wb], ['xl/_rels/workbook.xml.rels', rels], ['xl/styles.xml', estilos]
+    ].concat(abas.map(function (a, i) { return ['xl/worksheets/sheet' + (i + 1) + '.xml', a.xml]; })));
+  }
+  function nomeArquivo(R, ext) {
+    var t = String(R.ev.titulo || 'Evento').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+    return 'Evento - ' + t + ' - ' + dataBr(R.ev.data).replace(/\//g, '-') + '.' + ext;
+  }
+  function baixa(blob, nome) {
+    var u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
+  }
+  // PDF no computador: o relatório numa moldura escondida e a impressão do
+  // navegador (Salvar como PDF). O título vira o nome sugerido do arquivo.
+  function imprime(R) {
+    var f = document.createElement('iframe');
+    f.setAttribute('aria-hidden', 'true');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(f);
+    var doc = f.contentWindow.document;
+    doc.open();
+    doc.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + esc(nomeArquivo(R, 'pdf').replace(/\.pdf$/, '')) +
+      '</title><style>@page{margin:14mm}body{margin:0}</style></head><body>' + html(R) + '</body></html>');
+    doc.close();
+    setTimeout(function () {
+      f.contentWindow.focus(); f.contentWindow.print();
+      setTimeout(function () { f.remove(); }, 60000);
+    }, 250);
+  }
+  return { plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
+})();
+
+  function evPlanoDe(x) { return EVX.plano(x); }
+  function evSoma(itens, porNome) { return EVX.soma(itens, porNome); }
   function evFonteTxt(f) { return f === 'Baliza de mercado' ? 'baliza de mercado' : f === 'Média do mercado' ? 'média do mercado' : ''; }
   function evTabCompra(s, custos) {
     if (!s.linhas.length) return '<p class="vazio">Escolha as receitas e as quantidades para ver o que comprar.</p>';
@@ -4092,7 +4396,9 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       b.outerHTML = '<div class="topo"><div><h1>' + esc(x.titulo) + '</h1><div class="sub">' + esc(diaTxt(x.data)) + '</div></div><div class="topo-ac"></div></div>' +
         '<div class="blk" data-ev-info><div class="lin">' + info.map(function (t) { return '<span class="pill">' + esc(t) + '</span> '; }).join('') + '</div>' +
         (x.obs ? '<p class="evc-obs">' + esc(x.obs) + '</p>' : '') +
-        (ed ? '<div class="acoes"><button type="button" class="btn sec" data-ev-edita>Editar evento</button></div>' : '') + '</div>';
+        ((ed || pode('eventos.calculadora')) ? '<div class="acoes">' + (ed ? '<button type="button" class="btn sec" data-ev-edita>Editar evento</button>' : '') +
+          (pode('eventos.calculadora') ? '<button type="button" class="btn sec" data-ev-pdf disabled>' + ic('baixar', 16) + 'PDF</button>' +
+            '<button type="button" class="btn sec" data-ev-xlsx disabled>' + ic('table', 16) + 'Excel</button>' : '') + '</div>' : '') + '</div>';
       var be = c.querySelector('[data-ev-edita]');
       if (be) be.addEventListener('click', function () { EV.editando = id; EV.novo = null; location.hash = '#/eventos'; });
       if (!pode('eventos.calculadora')) return;
@@ -4107,6 +4413,17 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
       evReceitas().then(function (rr) {
         if (!rr.ok) { falhou(bc, 'Calculadoras', rr); return; }
         evCalc(w, bc, rr.d);
+        // Exportar (27/12/2026): o que está salvo no plano e as fichas de agora.
+        var exp = function (tipo) {
+          if (EVP.sujo) { toast('Salve as mudanças antes de exportar.'); return; }
+          var R = EVX.monta(x, rr.d, EVP.plano);
+          if (tipo === 'pdf') imprimeHtml(EVX.html(R), EVX.nomeArquivo(R, 'pdf').replace(/\.pdf$/, ''));
+          else entregaArquivo(EVX.xlsx(R), EVX.nomeArquivo(R, 'xlsx'));
+        };
+        [['pdf', '[data-ev-pdf]'], ['xlsx', '[data-ev-xlsx]']].forEach(function (k) {
+          var bt = c.querySelector(k[1]);
+          if (bt) { bt.disabled = false; bt.addEventListener('click', function () { exp(k[0]); }); }
+        });
       });
     });
   }
