@@ -1473,9 +1473,12 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // não enviado, o app não redesenha nem recarrega.
   function momentoSeguro() {
     if (document.querySelector('dialog[open]')) return false;
+    // Telas que guardam o que foi digitado e voltam com ele depois de recarregar
+    // (data-guarda, como a página do evento) não seguram a atualização (27/12/2026).
     var a = document.activeElement;
-    if (a && a.matches && a.matches('input, textarea, select, [contenteditable="true"]')) return false;
+    if (a && a.matches && a.matches('input, textarea, select, [contenteditable="true"]') && !a.closest('[data-guarda]')) return false;
     return !Array.prototype.some.call(document.querySelectorAll('main input, main textarea, main select'), function (el) {
+      if (el.closest('[data-guarda]')) return false;
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
       if (el.tagName === 'SELECT') return Array.prototype.some.call(el.options, function (o) { return o.selected !== o.defaultSelected; });
       if (el.type === 'file') return !!el.value;
@@ -3404,7 +3407,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'hbdbndddqbbf';
+  var APP_BUILD = 'khppjbderneh';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -4023,6 +4026,16 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     return EVR.p;
   }
   var EVP = null; // { id, plano, sujo }
+  // Rascunho do evento (27/12/2026, pedido do Rodrigo): o que não foi salvo
+  // fica guardado no aparelho ao recarregar (atualização do app inclusive) e
+  // volta na mesma página por até 2 horas. Só o plano e o formulário aberto.
+  var EV_RASC = 'bento_ev_rascunho';
+  window.addEventListener('pagehide', function () {
+    try {
+      if (EVP && EVP.sujo) sessionStorage.setItem(EV_RASC, JSON.stringify({ id: EVP.id, plano: EVP.plano, form: EVP.form || null, etapa: EVP.etapa || null, em: Date.now() }));
+      else sessionStorage.removeItem(EV_RASC);
+    } catch (e) {}
+  });
   function evNum(v, casas) { return (Math.round(v * Math.pow(10, casas || 0)) / Math.pow(10, casas || 0)).toLocaleString('pt-BR', { maximumFractionDigits: casas || 0 }); }
   // Plano e soma vêm do relatório comum (bento/eventos_comum.js, colado
   // aqui pelo gera.py), o mesmo da página Eventos do computador.
@@ -4552,6 +4565,13 @@ var EVX = (function () {
   return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
 })();
 
+  (function () {
+    var r = null;
+    try { r = JSON.parse(sessionStorage.getItem(EV_RASC) || 'null'); sessionStorage.removeItem(EV_RASC); } catch (e) { r = null; }
+    if (r && r.id && r.plano && Date.now() - (r.em || 0) < 2 * 3600e3) {
+      EVP = { id: r.id, plano: EVX.plano({ plano: r.plano }), sujo: true, form: r.form, etapa: r.etapa, voltou: true };
+    }
+  })();
   function evPlanoDe(x) { return EVX.plano(x); }
   function evSoma(itens, porNome) { return EVX.soma(itens, porNome); }
   function evFonteTxt(f) { return f === 'Baliza de mercado' ? 'baliza de mercado' : f === 'Média do mercado' ? 'média do mercado' : ''; }
@@ -4674,6 +4694,8 @@ var EVX = (function () {
       // tela: preso no #conteudo, o ouvinte sobraria para as outras telas.
       var w = document.createElement('div');
       w.className = 'evc';
+      w.setAttribute('data-guarda', '');
+      if (EVP.voltou) { EVP.voltou = false; toast('Voltei com as mudanças que você ainda não salvou.'); }
       c.appendChild(w);
       var bc = bloco(w);
       evReceitas().then(function (rr) {
