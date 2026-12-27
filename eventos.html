@@ -547,7 +547,7 @@ var EVX = (function () {
         return { item: i.item || '', qtd: i.qtd || null, ok: !!i.ok, cat: i.cat || null, loc: l };
       }),
       equipe: (p.equipe || []).map(function (i) { return { p: i.p || null, nome: i.nome || '', funcao: i.funcao || '' }; }),
-      metricas: metricasDe(p.metricas),
+      metricas: (function (m) { if (!m.evento) m.evento = horaOk(x && x.hora); return m; })(metricasDe(p.metricas)),
       logistica: logisticaDe(p.logistica),
       avisos: avisosDe(p.avisos)
     };
@@ -578,11 +578,11 @@ var EVX = (function () {
   // Linha cujo dado está vazio some do texto, e um título terminado em ":"
   // some junto com a lista que viria embaixo dele.
   var MODELOS = {
-    pre: 'Oi, {nome}! Seguem os detalhes do *{evento}*.\n\nData: {data}\nHorário do bar: {bar}\nLocal: {local}\nChegada da equipe: {chegada}\nPonto de encontro: {ponto}\nPúblico previsto: {publico}\nSeu papel: {papel}\n\nEquipe com você:\n{equipe}\n\nCardápio de drinks:\n{cardapio}\n\nQualquer dúvida até lá, é só me chamar.',
-    vespera: 'Oi, {nome}! Amanhã é o *{evento}*.\nHorário do bar: {bar}\nLocal: {local}\nChegada da equipe: {chegada}\nPonto de encontro: {ponto}\nSeu papel: {papel}\nAté amanhã!',
-    dia: 'Bom dia, {nome}! Hoje é o *{evento}*.\nChegada da equipe: {chegada}\nPonto de encontro: {ponto}\nHorário do bar: {bar}\nBom evento!'
+    pre: 'Oi, {nome}! Seguem os detalhes do *{evento}*.\n\nData: {data}\nInício do evento: {inicio}\nHorário do bar: {bar}\nLocal: {local}\nChegada da equipe: {chegada}\nPonto de encontro: {ponto}\nQuantidade de convidados: {publico}\nSeu papel: {papel}\n\nEquipe com você:\n{equipe}\n\nCardápio de drinks:\n{cardapio}\n\nQualquer dúvida até lá, é só me chamar.',
+    vespera: 'Oi, {nome}! Amanhã é o *{evento}*.\nInício do evento: {inicio}\nHorário do bar: {bar}\nLocal: {local}\nChegada da equipe: {chegada}\nPonto de encontro: {ponto}\nSeu papel: {papel}\nAté amanhã!',
+    dia: 'Bom dia, {nome}! Hoje é o *{evento}*.\nChegada da equipe: {chegada}\nPonto de encontro: {ponto}\nInício do evento: {inicio}\nHorário do bar: {bar}\nBom evento!'
   };
-  var CHAVES_AV = ['nome', 'papel', 'evento', 'data', 'hora', 'bar', 'local', 'chegada', 'ponto', 'publico', 'equipe', 'cardapio'];
+  var CHAVES_AV = ['nome', 'papel', 'evento', 'data', 'hora', 'inicio', 'bar', 'local', 'chegada', 'ponto', 'publico', 'equipe', 'cardapio'];
   function horaTxt(h) { return h ? String(h).replace(':', 'h').replace(/h00$/, 'h').replace(/^0(\d)/, '$1') : ''; }
   function preenche(modelo, v) {
     var re = /\{([a-z]+)\}/g, linhas = String(modelo).split('\n'), out = [], caiu = [];
@@ -629,9 +629,9 @@ var EVX = (function () {
     var A = P.avisos || avisosDe(null), envs = envolvidos(P, pessoas);
     var M = P.metricas || metricasDe(null), L = P.logistica || logisticaDe(null);
     var bar = M.inicio && M.fim ? 'das ' + horaTxt(M.inicio) + ' às ' + horaTxt(M.fim) + (M.fim <= M.inicio ? ' do dia seguinte' : '') : M.inicio ? 'a partir das ' + horaTxt(M.inicio) : '';
-    var publico = M.pessoas != null ? num(M.pessoas) + (M.formato === 'fechado' ? ' convidados' : ' pessoas') : ev.pessoas != null ? num(ev.pessoas) + ' pessoas' : '';
+    var publico = M.pessoas != null ? num(M.pessoas) : ev.pessoas != null ? num(ev.pessoas) : '';
     var cardapio = (P.cardapio || []).filter(function (i) { return i.r; }).map(function (i) { return '• ' + i.r; }).join('\n');
-    var base = { evento: ev.titulo, data: dataLonga(ev.data).toLowerCase(), hora: ev.hora ? ', às ' + horaTxt(ev.hora) : '', bar: bar,
+    var base = { evento: ev.titulo, data: dataLonga(ev.data).toLowerCase(), hora: ev.hora ? ', às ' + horaTxt(ev.hora) : '', inicio: horaTxt(M.evento || ev.hora || ''), bar: bar,
       local: L.local, chegada: L.chegada ? horaTxt(L.chegada) : '', ponto: L.ponto, publico: publico, cardapio: cardapio };
     return [['pre', 'Pré-evento', -A.pre_dias], ['vespera', 'Véspera', -1], ['dia', 'Dia do evento', 0]].map(function (e) {
       var modelo = A[e[0]] || MODELOS[e[0]];
@@ -651,7 +651,7 @@ var EVX = (function () {
     m = m || {};
     var o = { formato: m.formato === 'fechado' || m.formato === 'aberto' ? m.formato : null };
     CAMPOS_M.forEach(function (k) { var v = m[k]; o[k] = v == null || v === '' || !isFinite(Number(v)) ? null : Number(v); });
-    o.inicio = horaOk(m.inicio); o.fim = horaOk(m.fim);
+    o.evento = horaOk(m.evento); o.inicio = horaOk(m.inicio); o.fim = horaOk(m.fim);
     var hc = horasEntre(o.inicio, o.fim);
     if (hc != null) o.horas = hc;
     return o;
@@ -680,8 +680,8 @@ var EVX = (function () {
     var dem = m.pessoas != null && m.horas != null && m.consumo != null ? Math.round(m.pessoas * m.horas * m.consumo) : null;
     var cap = m.bartenders != null && hb != null && m.ritmo != null ? Math.round(m.bartenders * hb * m.ritmo) : null;
     var faltaD = [], faltaC = [];
-    if (m.pessoas == null) faltaD.push(m.formato === 'fechado' ? 'convidados contratados' : m.formato === 'aberto' ? 'público estimado' : 'pessoas');
-    if (m.horas == null) faltaD.push('quando o bar abre e fecha');
+    if (m.pessoas == null) faltaD.push('quantidade de convidados');
+    if (m.horas == null) faltaD.push('abertura e fechamento do bar');
     if (m.consumo == null) faltaD.push('consumo por pessoa por hora');
     if (m.bartenders == null) faltaC.push('bartenders');
     if (hb == null) faltaC.push('horas dos bartenders');
@@ -850,14 +850,15 @@ var EVX = (function () {
     }));
     var lg = logTxt(R.logistica);
     if (lg.length) h += '<p class="nota">' + esc(lg.join(' · ')) + '</p>';
-    var E = R.est, M = E.m, temM = M.formato || ['pessoas', 'horas', 'consumo', 'bartenders', 'ritmo'].some(function (k) { return M[k] != null; });
+    var E = R.est, M = E.m, temM = M.formato || M.evento || ['pessoas', 'horas', 'consumo', 'bartenders', 'ritmo'].some(function (k) { return M[k] != null; });
     h += '<h2>Métricas do evento</h2>';
     if (!temM) h += '<p class="vazio">Métricas ainda não preenchidas.</p>';
     else {
       var vv = function (v, suf) { return v == null ? '—' : num(v, 2) + (suf || ''); };
       h += tab([{ t: 'Métrica' }, { t: 'Valor', n: 1 }], [
         ['Formato', M.formato === 'fechado' ? 'fechado (convidados contratados)' : M.formato === 'aberto' ? 'aberto (ingressos)' : '—'],
-        [M.formato === 'fechado' ? 'Convidados contratados' : 'Público estimado', vv(M.pessoas)],
+        ['Quantidade de convidados', vv(M.pessoas)],
+        ['Início do evento', M.evento ? horaTxt(M.evento) : '—'],
         ['Bar aberto', M.inicio && M.fim ? horaTxt(M.inicio) + ' às ' + horaTxt(M.fim) : '—'],
         ['Horas de bar aberto', M.horas == null ? '—' : horasTxt(M.horas)],
         ['Consumo por pessoa por hora', vv(M.consumo)],
@@ -997,7 +998,7 @@ var EVX = (function () {
     var E = R.est, M = E.m;
     l1.push([], [T('Métricas do evento'), T('Valor')]);
     [['Formato', M.formato === 'fechado' ? 'fechado (convidados contratados)' : M.formato === 'aberto' ? 'aberto (ingressos)' : ''],
-      [M.formato === 'fechado' ? 'Convidados contratados' : 'Público estimado', M.pessoas],
+      ['Quantidade de convidados', M.pessoas], ['Início do evento', M.evento ? horaTxt(M.evento) : null],
       ['Bar aberto', M.inicio && M.fim ? horaTxt(M.inicio) + ' às ' + horaTxt(M.fim) : null], ['Horas de bar aberto', M.horas],
       ['Consumo por pessoa por hora', M.consumo], ['Demanda (pessoas × horas × consumo)', E.demanda], ['Conta da demanda', contaTxt(E, 'd') || null], ['Bartenders', M.bartenders],
       ['Horas de cada bartender', E.hb], ['Drinks por bartender por hora', M.ritmo], ['Capacidade (bartenders × horas × drinks/h)', E.capacidade], ['Conta da capacidade', contaTxt(E, 'c') || null]
