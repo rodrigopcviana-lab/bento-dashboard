@@ -3552,7 +3552,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'pdqskcemfehd';
+  var APP_BUILD = 'qnbgdmrqpnnf';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -3741,7 +3741,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // tem aquela tela ou permissão.
   var NOVIDADES = [
     { id: '2026-12-27p', t: 'Ranking com filtros e Treinamentos', d: 'No Ranking, busque um coquetel pelo nome, escolha a categoria em botões que mostram quantos coquetéis cada uma tem e o período em Mês, 3 meses ou 12 meses. A aba nova Treinamentos mostra os 5 autorais e os 5 clássicos que mais saem e, para quem vê a precificação, os 5 de cada que saem pouco com o melhor CMV. Toque num coquetel para ver ingredientes e modo de preparo da ficha.', tela: 'performance' },
-    { id: '2026-12-27u', t: 'Quantidade de cada receita no evento', d: 'Ao tocar no nome de uma receita do cardápio, a ficha técnica mostra, ao lado do ml por drink, quanto de cada ingrediente vai para os drinks daquela receita no evento e quantas embalagens isso dá.', tela: 'eventos', pode: 'eventos.calculadora' },
+    { id: '2026-12-27u', t: 'Quantidade de cada receita no evento', d: 'Ao tocar no nome de uma receita do cardápio, a ficha técnica mostra, ao lado do ml por drink, quanto de cada ingrediente vai para os drinks daquela receita no evento e quantas embalagens isso dá. A última coluna traz a embalagem de cada insumo (tamanho e, para quem vê custos, o preço dela), vinda do Notion.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27t', t: 'Métricas com escolha da estimativa', d: 'As duas estimativas agora se chamam Consumo dos convidados (quanto vão beber) e Produção do bar (quanto a equipe consegue servir). A menor vem marcada como sugerida, e um toque na outra faz o cardápio e a compra usarem ela; a escolha fica salva no evento. O consumo pode ser contado por hora de bar aberto ou pelo total de drinks que cada pessoa bebe no evento todo.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27s', t: 'Cotação da compra de insumos', d: 'Na Compra de insumos, cada preço diz se é baliza de mercado ou custo do Notion. Os botões PDF da cotação, Copiar texto e Abrir no WhatsApp geram a lista para o comprador sem preço e sem baliza: insumo, unidades, tamanho da embalagem e total em ml, com o nome e a data do evento. Nada é enviado sozinho. Quem vê custos preenche o preço por unidade cotado em cada item e vê o total cotado e a diferença para a referência; isso sai também no PDF e no Excel do evento.', tela: 'eventos' },
     { id: '2026-12-27r', t: 'Escala do dia do evento', d: 'Em Pessoas, logo abaixo dos envolvidos, a Escala do dia mostra cada pessoa com entrada e saída no dia do evento e soma as horas de cada uma e o total. Saída antes da entrada conta como dia seguinte. Se a pessoa já estiver na escala do Bento naquele dia, aparece o horário de lá com o botão Usar. O horário de cada um entra no aviso de WhatsApp dela e sai no PDF e no Excel.', tela: 'eventos' },
@@ -5417,15 +5417,18 @@ var EVX = (function () {
         // Quantidade da receita no evento (27/12/2026, pedido do Rodrigo): além
         // do ml por drink, o total para os drinks do cardápio e as embalagens.
         var nq = it.q > 0 ? it.q : 0;
-        h += '<div class="tab-wrap"><table><thead><tr><th>Ingrediente</th><th class="n">ml</th>' + (nq ? '<th class="n">' + evNum(nq) + ' drinks</th>' : '') + (dinheiro ? '<th class="n">' + EVX.brl(0).split(' ')[0] + '/ml</th><th class="n">Custo</th>' : '') + '</tr></thead><tbody>' +
+        h += '<div class="tab-wrap"><table><thead><tr><th>Ingrediente</th><th class="n">ml</th>' + (nq ? '<th class="n">' + evNum(nq) + ' drinks</th>' : '') + (dinheiro ? '<th class="n">' + EVX.brl(0).split(' ')[0] + '/ml</th><th class="n">Custo</th>' : '') + '<th class="n">Embalagem</th></tr></thead><tbody>' +
           f.linhas.map(function (l) {
             var sub = [l.fornecedor || 'fornecedor —', l.atualizado ? 'custo de ' + EVX.dataBr(l.atualizado) : 'data —'];
-            if (dinheiro && evFonteTxt(l.fonte)) sub.push('baliza de mercado');
+            if (dinheiro && l.garrafa != null && l.garrafa > 0) sub.push(evFonteTxt(l.fonte));
             if (dinheiro) { if (l.custo == null) falta++; else tot += l.custo; }
             var tq = nq && l.qtd != null ? l.qtd * nq : null;
             return '<tr><td>' + esc(l.insumo) + '<small>' + esc(sub.join(' · ')) + '</small></td><td class="n">' + (l.qtd != null ? evNum(l.qtd, 1) : 'sem quantidade') + '</td>' +
               (nq ? '<td class="n">' + (tq != null ? evNum(tq, 1) + ' ml' + (l.volume ? '<small>' + evNum(Math.ceil(tq / l.volume - 1e-9)) + ' emb. de ' + evNum(l.volume) + ' ml</small>' : '') : '—') + '</td>' : '') +
-              (dinheiro ? '<td class="n">' + (l.rs_ml != null ? EVX.brlMl(l.rs_ml) : '—') + '</td><td class="n">' + (l.custo != null ? EVX.brl(l.custo) : '—') + '</td>' : '') + '</tr>';
+              (dinheiro ? '<td class="n">' + (l.rs_ml != null ? EVX.brlMl(l.rs_ml) : '—') + '</td><td class="n">' + (l.custo != null ? EVX.brl(l.custo) : '—') + '</td>' : '') +
+              // Embalagem do insumo (27/12/2026, pedido do Rodrigo): tamanho e preço da
+              // garrafa, lata ou pacote no Notion; sem os dois, não calcula nada.
+              '<td class="n">' + (l.volume ? evNum(l.volume) + ' ml' + (dinheiro ? (l.garrafa != null && l.garrafa > 0 ? '<small>' + EVX.brl(l.garrafa) + '</small>' : '<small>sem preço</small>') : '') : 'sem embalagem') + '</td></tr>';
           }).join('') + '</tbody></table></div>';
         if (dinheiro) h += '<p class="evc-ft-t">' + (falta ? 'Sem total por receita: falta custo ou quantidade em ' + falta + (falta === 1 ? ' ingrediente.' : ' ingredientes.')
           : 'Total por receita: <b>' + EVX.brl(Math.round(tot * 100) / 100) + '</b>' + (it.q ? ' · ' + evNum(it.q) + ' drinks: <b>' + EVX.brl(Math.round(tot * it.q * 100) / 100) + '</b>' : '')) + '</p>';
