@@ -687,6 +687,12 @@ var EVX = (function () {
     var limite = dem != null && cap != null ? (cap < dem ? 'capacidade' : 'demanda') : dem != null ? 'demanda' : cap != null ? 'capacidade' : null;
     return { m: m, hb: hb, demanda: dem, capacidade: cap, total: total, limite: limite, faltaD: faltaD, faltaC: faltaC };
   }
+  // Conta por extenso (27/12/2026): "250 × 9 h × 2 = 4.500".
+  function contaTxt(E, qual) {
+    var m = E.m;
+    if (qual === 'c') return E.capacidade == null ? '' : num(m.bartenders) + ' × ' + horasTxt(E.hb) + ' × ' + num(m.ritmo, 2) + ' = ' + num(E.capacidade);
+    return E.demanda == null ? '' : num(m.pessoas) + ' × ' + horasTxt(m.horas) + ' × ' + num(m.consumo, 2) + ' = ' + num(E.demanda);
+  }
   function textoEstimativa(E) {
     if (E.total == null) return 'Sem estimativa ainda: preencha a demanda ou a capacidade.';
     var t = 'Estimativa: ' + num(E.total) + ' coquetéis';
@@ -740,7 +746,11 @@ var EVX = (function () {
     var porNome = {}, custos = !!(d && d.custos);
     ((d && d.fichas) || []).forEach(function (f) { porNome[f.nome] = f; });
     var s = soma(P.cardapio, porNome), faltam = 0, total = 0, consumo = 0, baliza = false, media = false;
-    var compra = s.linhas.map(function (l) {
+    var compra = s.linhas.slice().sort(function (a, b) {
+      // Maior custo primeiro; sem custo no fim (27/12/2026, revisão da página).
+      var ca = custos && a.volume && a.garrafa ? Math.ceil(a.ml / a.volume - 1e-9) * a.garrafa : -1, cb = custos && b.volume && b.garrafa ? Math.ceil(b.ml / b.volume - 1e-9) * b.garrafa : -1;
+      return cb - ca || b.ml - a.ml;
+    }).map(function (l) {
       var un = l.volume ? Math.ceil(l.ml / l.volume - 1e-9) : null;
       var c = custos && un != null && l.garrafa != null && l.garrafa > 0 ? Math.round(un * l.garrafa * 100) / 100 : null;
       if (custos) { if (c == null) faltam++; else { total += c; consumo += l.ml * l.rsml; } }
@@ -751,9 +761,10 @@ var EVX = (function () {
     var lotes = P.lotes.map(function (l) {
       l.itens.forEach(function (i) { if (i.r) nosLotes[i.r] = (nosLotes[i.r] || 0) + (i.q || 0); });
       var sl = soma(l.itens, porNome);
-      return { nome: l.nome, itens: l.itens.filter(function (i) { return i.r; }), receitas: porReceita(l.itens, porNome, preparos), separar: sl.linhas.map(function (x) { return { insumo: x.insumo, ml: x.ml, emb: x.volume ? x.ml / x.volume : null }; }), semQtd: sl.semQtd };
+      var its = l.itens.filter(function (i) { return i.r; }).sort(function (a, b) { return (b.q || 0) - (a.q || 0); });
+      return { nome: l.nome, total: its.reduce(function (a, i) { return a + (i.q || 0); }, 0), itens: its, receitas: porReceita(its, porNome, preparos), separar: sl.linhas.map(function (x) { return { insumo: x.insumo, ml: x.ml, emb: x.volume ? x.ml / x.volume : null }; }), semQtd: sl.semQtd };
     });
-    var cardapio = P.cardapio.filter(function (i) { return i.r; }).map(function (i) {
+    var cardapio = P.cardapio.filter(function (i) { return i.r; }).slice().sort(function (a, b) { return (b.q || 0) - (a.q || 0); }).map(function (i) {
       return { r: i.r, q: i.q, cats: porNome[i.r] ? (porNome[i.r].categorias || []).join(', ') : '' };
     });
     var E = estimativa(P.metricas), somaCard = cardapio.reduce(function (a, i) { return a + (i.q || 0); }, 0);
@@ -820,6 +831,8 @@ var EVX = (function () {
     if (fts.length) h += '<h3>Fontes</h3>' + tab([{ t: 'Fonte' }, { t: 'Data' }, { t: 'O que diz' }], fts.map(function (f) {
       return '<tr><td>' + esc((FONTES[f.tipo] || FONTES.nota).nome) + (f.conferido === false ? '<small>não conferido</small>' : '') + '</td><td>' + esc(f.data ? dataBr(f.data) : '—') + '</td><td>' + esc(f.texto) + '</td></tr>';
     }));
+    var lg = logTxt(R.logistica);
+    if (lg.length) h += '<p class="nota">' + esc(lg.join(' · ')) + '</p>';
     var E = R.est, M = E.m, temM = M.formato || ['pessoas', 'horas', 'consumo', 'bartenders', 'ritmo'].some(function (k) { return M[k] != null; });
     h += '<h2>Métricas do evento</h2>';
     if (!temM) h += '<p class="vazio">Métricas ainda não preenchidas.</p>';
@@ -828,20 +841,21 @@ var EVX = (function () {
       h += tab([{ t: 'Métrica' }, { t: 'Valor', n: 1 }], [
         ['Formato', M.formato === 'fechado' ? 'fechado (convidados contratados)' : M.formato === 'aberto' ? 'aberto (ingressos)' : '—'],
         [M.formato === 'fechado' ? 'Convidados contratados' : 'Público estimado', vv(M.pessoas)],
-        ['Bar aberto', M.inicio && M.fim ? M.inicio.replace(':', 'h') + ' às ' + M.fim.replace(':', 'h') : '—'],
+        ['Bar aberto', M.inicio && M.fim ? horaTxt(M.inicio) + ' às ' + horaTxt(M.fim) : '—'],
         ['Horas de bar aberto', M.horas == null ? '—' : horasTxt(M.horas)],
         ['Consumo por pessoa por hora', vv(M.consumo)],
-        ['Demanda (pessoas × horas × consumo)', vv(E.demanda)],
+        ['Demanda (pessoas × horas × consumo)', E.demanda == null ? '—' : contaTxt(E, 'd')],
         ['Bartenders', vv(M.bartenders)],
         ['Horas de cada bartender', (E.hb == null ? '—' : horasTxt(E.hb)) + (M.horas_bartender == null && E.hb != null ? ' (as do bar)' : '')],
         ['Drinks por bartender por hora', vv(M.ritmo)],
-        ['Capacidade (bartenders × horas × drinks/h)', vv(E.capacidade)]
+        ['Capacidade (bartenders × horas × drinks/h)', E.capacidade == null ? '—' : contaTxt(E, 'c')]
       ].map(function (l) { return '<tr><td>' + esc(l[0]) + '</td><td class="n">' + esc(l[1]) + '</td></tr>'; }));
       h += '<p class="nota"><b>' + esc(textoEstimativa(E)) + '</b>' + (E.total != null && R.cardapio.length ? ' O cardápio soma ' + num(R.somaCard) + '.' : '') + '</p>';
     }
     h += '<h2>Cardápio do evento</h2>' + (R.cardapio.length ? tab([{ t: 'Receita' }, { t: 'Quantidade', n: 1 }, { t: '% do total', n: 1 }], R.cardapio.map(function (i) {
       return '<tr><td>' + esc(i.r) + (i.cats ? '<small>' + esc(i.cats) + '</small>' : '') + '</td><td class="n">' + num(i.q) + '</td><td class="n">' + pctTxt(i.pct) + '</td></tr>';
-    })) : '<p class="vazio">Cardápio ainda não montado.</p>');
+    }), R.somaCard > 0 ? '<tfoot><tr><td>Total</td><td class="n">' + num(R.somaCard) + '</td><td class="n">100%</td></tr></tfoot>' : '') : '<p class="vazio">Cardápio ainda não montado.</p>');
+    h += envolvidosHtml(R, tab);
     h += '<h2>Compra de insumos</h2>';
     if (!R.temFichas) h += '<p class="vazio">As fichas não carregaram: sem a conta de insumos.</p>';
     else if (!R.compra.linhas.length) h += '<p class="vazio">Sem receitas com quantidade no cardápio do evento.</p>';
@@ -859,9 +873,13 @@ var EVX = (function () {
     notasCompra(R).forEach(function (n) { h += '<p class="nota">' + esc(n) + '</p>'; });
     h += '<h2>Produção por lotes</h2>';
     var algum = R.lotes.some(function (l) { return l.itens.length; });
+    if (algum && R.conf.length) h += R.conf.every(function (c) { return !c.dif; }) ? '<p class="nota">Os lotes fecham com o cardápio.</p>'
+      : '<h3>Lotes contra o cardápio</h3>' + tab([{ t: 'Receita' }, { t: 'Nos lotes', n: 1 }, { t: 'Situação', n: 1 }], R.conf.map(function (c) {
+        return '<tr><td>' + esc(c.r) + '</td><td class="n">' + num(c.lotes) + ' de ' + num(c.cardapio) + '</td><td class="n">' + (c.dif < 0 ? 'faltam ' + num(-c.dif) : c.dif > 0 ? 'passa ' + num(c.dif) : 'fechado') + '</td></tr>';
+      }));
     if (!algum) h += '<p class="vazio">Lotes ainda não montados.</p>';
     else R.lotes.forEach(function (l) {
-      h += '<div class="lote"><h3>' + esc(l.nome) + '</h3>' + (l.receitas.length ? '' : '<p class="vazio">Sem receitas com quantidade neste lote.</p>');
+      h += '<div class="lote"><h3>' + esc(l.nome) + (l.total ? ' · ' + num(l.total) + (l.total === 1 ? ' drink' : ' drinks') : '') + '</h3>' + (l.receitas.length ? '' : '<p class="vazio">Sem receitas com quantidade neste lote.</p>');
       l.receitas.forEach(function (rc) {
         h += '<div class="rc"><h4>' + esc(rc.r) + ' · ' + num(rc.q) + (rc.q === 1 ? ' drink' : ' drinks') + '</h4>';
         if (rc.semFicha) h += '<p class="nota">Sem ficha no Notion: sem ingredientes para escalar.</p>';
@@ -878,21 +896,19 @@ var EVX = (function () {
       if (l.semQtd.length) h += '<p class="nota">Sem quantidade na ficha, fora da soma: ' + esc(l.semQtd.join(', ')) + '.</p>';
       h += '</div>';
     });
-    if (algum && R.conf.length) h += '<h3>Lotes contra o cardápio</h3>' + tab([{ t: 'Receita' }, { t: 'Nos lotes', n: 1 }, { t: 'Situação', n: 1 }], R.conf.map(function (c) {
-      return '<tr><td>' + esc(c.r) + '</td><td class="n">' + num(c.lotes) + ' de ' + num(c.cardapio) + '</td><td class="n">' + (c.dif < 0 ? 'faltam ' + num(-c.dif) : c.dif > 0 ? 'passa ' + num(c.dif) : 'fechado') + '</td></tr>';
-    }));
     var feitos = R.checklist.filter(function (i) { return i.ok; }).length;
     h += '<h2>Utensílios e equipamentos' + (R.checklist.length ? ' · ' + feitos + ' de ' + R.checklist.length + ' separados' : '') + '</h2>' +
       (R.checklist.length ? tab([{ t: 'Item' }, { t: 'Qtd', n: 1 }, { t: 'Separado', n: 1 }], R.checklist.map(function (i) {
         return '<tr><td>' + esc(i.item) + '</td><td class="n">' + (i.qtd != null ? num(i.qtd) : '—') + '</td><td class="n">' + (i.ok ? '<span class="ok">sim</span>' : 'não') + '</td></tr>';
       })) : '<p class="vazio">Checklist vazio.</p>');
-    var lg = logTxt(R.logistica);
-    h += '<h2>Envolvidos no evento</h2>' + (lg.length ? '<p class="nota">' + esc(lg.join(' · ')) + '</p>' : '') + (R.equipe.length ? tab([{ t: 'Nome' }, { t: 'Papel no evento' }].concat(R.contatos ? [{ t: 'WhatsApp' }, { t: 'E-mail' }] : []), R.equipe.map(function (p) {
+    h += '<p class="rod">Portal do Bar · Bento. Exportado em ' + esc(R.gerado) + ', com as fichas e os custos do Notion desse momento.</p></div>';
+    return h;
+  }
+  function envolvidosHtml(R, tab) {
+    return '<h2>Envolvidos no evento</h2>' + (R.equipe.length ? tab([{ t: 'Nome' }, { t: 'Papel no evento' }].concat(R.contatos ? [{ t: 'WhatsApp' }, { t: 'E-mail' }] : []), R.equipe.map(function (p) {
       return '<tr><td>' + esc(p.nome) + (p.funcao ? '<small>' + esc(p.funcao) + '</small>' : '') + '</td><td>' + esc(p.papel) + '</td>' +
         (R.contatos ? '<td>' + esc(p.whatsapp ? foneTxt(p.whatsapp) : '—') + '</td><td>' + esc(p.email || '—') + '</td>' : '') + '</tr>';
     })) : '<p class="vazio">Envolvidos ainda não escolhidos.</p>');
-    h += '<p class="rod">Portal do Bar · Bento. Exportado em ' + esc(R.gerado) + ', com as fichas e os custos do Notion desse momento.</p></div>';
-    return h;
   }
 
   // --- Excel (.xlsx) sem biblioteca: zip sem compressão, uma aba por parte ---
@@ -960,13 +976,14 @@ var EVX = (function () {
     l1.push([], [T('Métricas do evento'), T('Valor')]);
     [['Formato', M.formato === 'fechado' ? 'fechado (convidados contratados)' : M.formato === 'aberto' ? 'aberto (ingressos)' : ''],
       [M.formato === 'fechado' ? 'Convidados contratados' : 'Público estimado', M.pessoas],
-      ['Bar aberto', M.inicio && M.fim ? M.inicio.replace(':', 'h') + ' às ' + M.fim.replace(':', 'h') : null], ['Horas de bar aberto', M.horas],
-      ['Consumo por pessoa por hora', M.consumo], ['Demanda (pessoas × horas × consumo)', E.demanda], ['Bartenders', M.bartenders],
-      ['Horas de cada bartender', E.hb], ['Drinks por bartender por hora', M.ritmo], ['Capacidade (bartenders × horas × drinks/h)', E.capacidade]
+      ['Bar aberto', M.inicio && M.fim ? horaTxt(M.inicio) + ' às ' + horaTxt(M.fim) : null], ['Horas de bar aberto', M.horas],
+      ['Consumo por pessoa por hora', M.consumo], ['Demanda (pessoas × horas × consumo)', E.demanda], ['Conta da demanda', contaTxt(E, 'd') || null], ['Bartenders', M.bartenders],
+      ['Horas de cada bartender', E.hb], ['Drinks por bartender por hora', M.ritmo], ['Capacidade (bartenders × horas × drinks/h)', E.capacidade], ['Conta da capacidade', contaTxt(E, 'c') || null]
     ].forEach(function (l) { l1.push([l[0], l[1] == null ? '' : l[1]]); });
     l1.push([B('Estimativa de coquetéis'), E.total == null ? '' : E.total], [N(textoEstimativa(E))]);
     l1.push([], [T('Cardápio do evento'), T('Categoria'), T('Quantidade'), T('% do total')]);
     R.cardapio.forEach(function (i) { l1.push([i.r, i.cats, i.q, i.pct == null ? '' : { n: Math.round(i.pct * 10) / 1000, s: 8 }]); });
+    if (R.somaCard > 0) l1.push([B('Total'), '', R.somaCard, { n: 1, s: 8 }]);
     if (!R.cardapio.length) l1.push([N('Cardápio ainda não montado.')]);
     if (R.conf.length && R.lotes.some(function (l) { return l.itens.length; })) {
       l1.push([], [T('Lotes contra o cardápio'), T('No cardápio'), T('Nos lotes'), T('Diferença')]);
@@ -986,7 +1003,7 @@ var EVX = (function () {
     notasCompra(R).forEach(function (n) { l2.push([N(n)]); });
     var l3 = [[{ t: 'Produção por lotes · ' + ev.titulo, s: 4 }]];
     R.lotes.forEach(function (l) {
-      l3.push([], [{ t: l.nome, s: 4 }]);
+      l3.push([], [{ t: l.nome + (l.total ? ' · ' + num(l.total) + ' drinks' : ''), s: 4 }]);
       if (!l.receitas.length) l3.push([N('Sem receitas com quantidade neste lote.')]);
       l.receitas.forEach(function (rc) {
         l3.push([], [B(rc.r), rc.q, 'drinks']);
@@ -1012,8 +1029,8 @@ var EVX = (function () {
       l6 = [[{ t: 'Avisos de WhatsApp · ' + ev.titulo, s: 4 }], [N('Textos prontos. Nada é enviado sozinho: quem manda é você, do seu WhatsApp.')], [], [T('Etapa'), T('Data'), T('Pessoa'), T('WhatsApp'), T('Texto')]];
       R.avisos.forEach(function (a) { a.itens.forEach(function (x) { l6.push([a.rotulo, dataBr(a.data), x.nome, x.whatsapp ? foneTxt(x.whatsapp) : 'sem WhatsApp', x.texto]); }); });
     }
-    var abas = [aba('Evento', [34, 40, 14, 14], l1), aba('Compra', [34, 12, 14, 14, 18, 14, 20], l2), aba('Lotes', [40, 14, 14, 12], l3),
-      aba('Utensílios', [40, 12, 12], l4), aba('Envolvidos', [30, 26, 22, 18, 30], l5)].concat(l6 ? [aba('Avisos', [16, 12, 26, 18, 90], l6)] : []);
+    var abas = [aba('Evento', [34, 40, 14, 14], l1), aba('Envolvidos', [30, 26, 22, 18, 30], l5)].concat(l6 ? [aba('Avisos', [16, 12, 26, 18, 90], l6)] : [])
+      .concat([aba('Compra', [34, 12, 14, 14, 18, 14, 20], l2), aba('Lotes', [40, 14, 14, 12], l3), aba('Utensílios', [40, 12, 12], l4)]);
     var moeda = '&quot;R' + '$&quot;\\ #,##0.00';
     var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
       '<numFmts count="3"><numFmt numFmtId="164" formatCode="' + moeda + '"/><numFmt numFmtId="165" formatCode="#,##0.0"/><numFmt numFmtId="166" formatCode="0.0%"/></numFmts>' +
@@ -1071,7 +1088,7 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
+  return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, contaTxt: contaTxt, logTxt: logTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
 })();
 
 var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", "Adicione todos os ingredientes exceto a água com gás e a guarnição", "Misture bem", "Adicione o gelo", "Faça o float com Angostura bitters e guarneça o cocktail"], "escarlate": ["Gele a taça e prepare a guarnição", "Na mini tin, adicione todos os ingredientes e bata o cocktail", "Sirva em coagem dupla na taça, sem gelo", "Adicione a espuma e o gengibre", "Finalize com a guarnição"], "samba a dois": ["Gele a taça e prepare a guarnição", "Na taça White Wine, adicione gelo e todos os ingredientes, exceto a Pink Lemonade", "Misture com colher bailarina", "Adicione a Pink Lemonade e mexa levemente com a colher bailarina", "Finalize com a guarnição"], "solsticio": ["Gele o copo e prepare a guarnição", "Bata os ingredientes na coqueteleira", "Sirva sobre o copo com gelo, em coagem simples", "Finalize com a guarnição"], "veltet berries": ["Gele o copo e adicione 120ml do pré-batch", "Adicione um gelo 50x65", "Guarneça o cocktail"], "carajillo": ["Gele o copo e prepare a guarnição"], "pina colada": ["Gele o copo e prepare a guarnição", "Bata todos os ingredientes em uma coqueteleira", "Sirva no copo sobre o gelo novo", "Finalize com a guarnição"], "aperol spritz": ["Gele a taça e prepare a guarnição", "Adicione gelo, Aperol e espumante e mexa levemente", "Complete com gelo e água com gás", "Mexa novamente", "Finalize com a guarnição"], "g t": ["Gele a taça e prepare a guarnição", "Adicione gelo, gin e complete com água tônica"], "limoncello spritz": ["Gele a taça e prepare a guarnição", "Na taça de Gin, adicione gelo e todos os ingredientes, exceto o espumante", "Complete com o espumante", "Finalize com a guarnição"], "luci": ["Gele o copo com gelo antes de servir", "No mini tin, macere a 1/2 tangerina", "Adicione os demais ingredientes + gelo e bata", "Sirva em coagem dupla sobre gelo comum", "Aromatize com zest de limão siciliano", "Finalize com a guarnição"], "producao velvet berries": ["Porcione todos os ingredientes em recipientes pequenos", "Bata os ingredientes da parte 1 com mixer de mão e coe bem", "Num recipiente grande misture os ingredientes da parte 2 (leite)", "Adicione devagar a parte 1 por cima da parte 2", "Misture devagar apenas duas vezes com a bailarina", "Geladeira por 40min", "Coe em filtro de papel, sem pressionar", "Envase e etiquete — manter sempre gelado"], "xarope simples": ["Adicione os dois ingredientes em uma panela e misture com um mixer de mão", "Leve ao fogo baixo até dissolver os grãos de açúcar", "Etiquetar e envasar a produção"]};
