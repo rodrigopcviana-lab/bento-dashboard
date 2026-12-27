@@ -478,6 +478,30 @@ var EVX = (function () {
   var DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function num(v, casas) { var m = Math.pow(10, casas || 0); return (Math.round(v * m) / m).toLocaleString('pt-BR', { maximumFractionDigits: casas || 0 }); }
+  // Parte de cada receita no total do cardápio (27/12/2026, pedido do Rodrigo).
+  function pctTxt(v) { return v == null ? '—' : num(v, Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1) + '%'; }
+  // Ajuste fino: cada toque leva a receita i ao ponto percentual inteiro seguinte
+  // (d = 1 ou -1) e as outras se ajustam na proporção que já têm, para o total
+  // do cardápio não mudar. Mexe nas quantidades da lista; devolve se mudou.
+  function ajustaPct(lista, i, d) {
+    var alvo = lista[i];
+    if (!alvo || !alvo.r) return false;
+    var outros = [], total = 0;
+    lista.forEach(function (x, j) { if (!x.r) return; total += x.q || 0; if (j !== i) outros.push(x); });
+    if (!(total > 0) || !outros.length) return false;
+    var atual = 100 * (alvo.q || 0) / total;
+    var novo = Math.max(0, Math.min(100, d > 0 ? Math.floor(atual + 1e-9) + 1 : Math.ceil(atual - 1e-9) - 1));
+    var qa = Math.round(total * novo / 100), resto = total - qa;
+    var so = outros.reduce(function (a, x) { return a + (x.q || 0); }, 0);
+    var base = outros.map(function (x) { return so > 0 ? resto * (x.q || 0) / so : resto / outros.length; });
+    var ints = base.map(Math.floor), sobra = resto - ints.reduce(function (a, b) { return a + b; }, 0);
+    base.map(function (v, k) { return { k: k, f: v - Math.floor(v) }; }).sort(function (a, b) { return b.f - a.f || a.k - b.k; })
+      .slice(0, sobra).forEach(function (o) { ints[o.k]++; });
+    var mudou = qa !== (alvo.q || 0);
+    alvo.q = qa;
+    outros.forEach(function (x, k) { if (ints[k] !== (x.q || 0)) mudou = true; x.q = ints[k]; });
+    return mudou;
+  }
   function brl(v) { return MOEDA + ' ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function dataBr(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; }
   function dataLonga(iso) {
@@ -577,9 +601,28 @@ var EVX = (function () {
     return { linhas: ordem.map(function (k) { return ins[k]; }), semQtd: semQtd, semFicha: semFicha };
   }
 
+  // Mesma chave das fichas do app (_chave_precif no portal_gen): sem acento,
+  // minúsculo, o resto vira espaço. Casa a receita do Notion com o modo de preparo.
+  function chaveRec(n) {
+    return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  // Lote por receita (27/12/2026, pedido do Rodrigo): cada receita do lote com
+  // os ingredientes da ficha escalados para a quantidade e o modo de preparo
+  // da ficha. preparos liga a chave da receita aos passos; sem passos, passos fica vazio.
+  function porReceita(itens, porNome, preparos) {
+    return itens.filter(function (it) { return it.r && it.q > 0; }).map(function (it) {
+      var f = porNome[it.r];
+      var linhas = f ? f.linhas.map(function (l) {
+        var ml = l.qtd == null ? null : l.qtd * it.q;
+        return { insumo: l.insumo, qtd: l.qtd, ml: ml, emb: ml != null && l.volume ? ml / l.volume : null };
+      }) : [];
+      return { r: it.r, q: it.q, semFicha: !f, linhas: linhas, passos: (preparos && preparos[chaveRec(it.r)]) || [] };
+    });
+  }
+
   // Tudo o que o relatório mostra, já calculado. ev = linha de GET /api/eventos;
   // d = resposta de GET /api/eventos/receitas (ou null, sem fichas); P = plano.
-  function monta(ev, d, P) {
+  function monta(ev, d, P, preparos) {
     P = P || plano(ev);
     var porNome = {}, custos = !!(d && d.custos);
     ((d && d.fichas) || []).forEach(function (f) { porNome[f.nome] = f; });
@@ -596,12 +639,13 @@ var EVX = (function () {
     var lotes = P.lotes.map(function (l) {
       l.itens.forEach(function (i) { if (i.r) nosLotes[i.r] = (nosLotes[i.r] || 0) + (i.q || 0); });
       var sl = soma(l.itens, porNome);
-      return { nome: l.nome, itens: l.itens.filter(function (i) { return i.r; }), separar: sl.linhas.map(function (x) { return { insumo: x.insumo, ml: x.ml, emb: x.volume ? x.ml / x.volume : null }; }), semQtd: sl.semQtd };
+      return { nome: l.nome, itens: l.itens.filter(function (i) { return i.r; }), receitas: porReceita(l.itens, porNome, preparos), separar: sl.linhas.map(function (x) { return { insumo: x.insumo, ml: x.ml, emb: x.volume ? x.ml / x.volume : null }; }), semQtd: sl.semQtd };
     });
     var cardapio = P.cardapio.filter(function (i) { return i.r; }).map(function (i) {
       return { r: i.r, q: i.q, cats: porNome[i.r] ? (porNome[i.r].categorias || []).join(', ') : '' };
     });
     var E = estimativa(P.metricas), somaCard = cardapio.reduce(function (a, i) { return a + (i.q || 0); }, 0);
+    cardapio.forEach(function (i) { i.pct = somaCard > 0 ? 100 * (i.q || 0) / somaCard : null; });
     return {
       ev: ev, custos: custos, temFichas: !!(d && d.fichas), cardapio: cardapio, est: E, somaCard: somaCard,
       compra: { linhas: compra, total: custos && !faltam && compra.length ? Math.round(total * 100) / 100 : null, faltam: faltam,
@@ -645,7 +689,8 @@ var EVX = (function () {
     '.evx tfoot td{font-weight:700;border-top:1.5px solid rgb(204,204,204)}' +
     '.evx .obs{white-space:pre-line;margin:6px 0}.evx .nota{color:rgb(92,84,70);font-size:12px;margin:4px 0}' +
     '.evx .vazio{color:rgb(125,115,99);font-style:italic}.evx .rod{color:rgb(125,115,99);font-size:11.5px;margin-top:16px}' +
-    '.evx .ok{color:rgb(31,90,57);font-weight:600}.evx .lote{break-inside:avoid}';
+    '.evx .ok{color:rgb(31,90,57);font-weight:600}.evx .rc{break-inside:avoid;margin:8px 0 10px;padding-left:8px;border-left:3px solid rgb(226,221,211)}' +
+    '.evx h4{font-size:13px;margin:6px 0 2px}.evx .mp{font-weight:600;font-size:12.5px;margin:6px 0 2px}.evx ol{margin:2px 0 4px;padding-left:20px;font-size:13px}';
 
   // HTML do relatório: o mesmo para a tela do computador e para o PDF.
   function html(R) {
@@ -675,8 +720,8 @@ var EVX = (function () {
       ].map(function (l) { return '<tr><td>' + esc(l[0]) + '</td><td class="n">' + esc(l[1]) + '</td></tr>'; }));
       h += '<p class="nota"><b>' + esc(textoEstimativa(E)) + '</b>' + (E.total != null && R.cardapio.length ? ' O cardápio soma ' + num(R.somaCard) + '.' : '') + '</p>';
     }
-    h += '<h2>Cardápio do evento</h2>' + (R.cardapio.length ? tab([{ t: 'Receita' }, { t: 'Quantidade', n: 1 }], R.cardapio.map(function (i) {
-      return '<tr><td>' + esc(i.r) + (i.cats ? '<small>' + esc(i.cats) + '</small>' : '') + '</td><td class="n">' + num(i.q) + '</td></tr>';
+    h += '<h2>Cardápio do evento</h2>' + (R.cardapio.length ? tab([{ t: 'Receita' }, { t: 'Quantidade', n: 1 }, { t: '% do total', n: 1 }], R.cardapio.map(function (i) {
+      return '<tr><td>' + esc(i.r) + (i.cats ? '<small>' + esc(i.cats) + '</small>' : '') + '</td><td class="n">' + num(i.q) + '</td><td class="n">' + pctTxt(i.pct) + '</td></tr>';
     })) : '<p class="vazio">Cardápio ainda não montado.</p>');
     h += '<h2>Compra de insumos</h2>';
     if (!R.temFichas) h += '<p class="vazio">As fichas não carregaram: sem a conta de insumos.</p>';
@@ -697,10 +742,18 @@ var EVX = (function () {
     var algum = R.lotes.some(function (l) { return l.itens.length; });
     if (!algum) h += '<p class="vazio">Lotes ainda não montados.</p>';
     else R.lotes.forEach(function (l) {
-      h += '<div class="lote"><h3>' + esc(l.nome) + '</h3>' + (l.itens.length ? tab([{ t: 'Receita' }, { t: 'Quantidade', n: 1 }], l.itens.map(function (i) {
-        return '<tr><td>' + esc(i.r) + '</td><td class="n">' + num(i.q || 0) + '</td></tr>';
-      })) : '<p class="vazio">Sem receitas neste lote.</p>');
-      if (l.separar.length) h += tab([{ t: 'Separar' }, { t: 'ml', n: 1 }, { t: 'Embalagens', n: 1 }], l.separar.map(function (x) {
+      h += '<div class="lote"><h3>' + esc(l.nome) + '</h3>' + (l.receitas.length ? '' : '<p class="vazio">Sem receitas com quantidade neste lote.</p>');
+      l.receitas.forEach(function (rc) {
+        h += '<div class="rc"><h4>' + esc(rc.r) + ' · ' + num(rc.q) + (rc.q === 1 ? ' drink' : ' drinks') + '</h4>';
+        if (rc.semFicha) h += '<p class="nota">Sem ficha no Notion: sem ingredientes para escalar.</p>';
+        else h += tab([{ t: 'Ingrediente' }, { t: 'Por drink (ml)', n: 1 }, { t: 'No lote (ml)', n: 1 }, { t: 'Embalagens', n: 1 }], rc.linhas.map(function (x) {
+          return '<tr><td>' + esc(x.insumo) + '</td><td class="n">' + (x.qtd != null ? num(x.qtd, 1) : 'sem quantidade') + '</td><td class="n">' + (x.ml != null ? num(x.ml, 1) : '—') + '</td><td class="n">' + (x.emb != null ? num(x.emb, 1) : '—') + '</td></tr>';
+        }));
+        h += rc.passos.length ? '<p class="mp">Modo de preparo</p><ol>' + rc.passos.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol>'
+          : '<p class="nota">Sem modo de preparo na ficha.</p>';
+        h += '</div>';
+      });
+      if (l.separar.length) h += '<p class="mp">Total do lote para separar</p>' + tab([{ t: 'Insumo' }, { t: 'ml', n: 1 }, { t: 'Embalagens', n: 1 }], l.separar.map(function (x) {
         return '<tr><td>' + esc(x.insumo) + '</td><td class="n">' + num(x.ml, 1) + '</td><td class="n">' + (x.emb != null ? num(x.emb, 1) : '—') + '</td></tr>';
       }));
       if (l.semQtd.length) h += '<p class="nota">Sem quantidade na ficha, fora da soma: ' + esc(l.semQtd.join(', ')) + '.</p>';
@@ -751,7 +804,7 @@ var EVX = (function () {
   }
   function x(s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   var COL = 'ABCDEFGHIJ';
-  // Estilos: 0 normal, 1 negrito, 2 moeda, 3 moeda negrito, 4 título, 5 cabeçalho, 6 nota, 7 uma casa decimal.
+  // Estilos: 0 normal, 1 negrito, 2 moeda, 3 moeda negrito, 4 título, 5 cabeçalho, 6 nota, 7 uma casa decimal, 8 porcentagem.
   function aba(nome, larguras, linhas) {
     var r = 0, xml = linhas.map(function (lin) {
       r++;
@@ -782,8 +835,8 @@ var EVX = (function () {
       ['Horas de cada bartender', E.hb], ['Drinks por bartender por hora', M.ritmo], ['Capacidade (bartenders × horas × drinks/h)', E.capacidade]
     ].forEach(function (l) { l1.push([l[0], l[1] == null ? '' : l[1]]); });
     l1.push([B('Estimativa de coquetéis'), E.total == null ? '' : E.total], [N(textoEstimativa(E))]);
-    l1.push([], [T('Cardápio do evento'), T('Categoria'), T('Quantidade')]);
-    R.cardapio.forEach(function (i) { l1.push([i.r, i.cats, i.q]); });
+    l1.push([], [T('Cardápio do evento'), T('Categoria'), T('Quantidade'), T('% do total')]);
+    R.cardapio.forEach(function (i) { l1.push([i.r, i.cats, i.q, i.pct == null ? '' : { n: Math.round(i.pct * 10) / 1000, s: 8 }]); });
     if (!R.cardapio.length) l1.push([N('Cardápio ainda não montado.')]);
     if (R.conf.length && R.lotes.some(function (l) { return l.itens.length; })) {
       l1.push([], [T('Lotes contra o cardápio'), T('No cardápio'), T('Nos lotes'), T('Diferença')]);
@@ -803,10 +856,19 @@ var EVX = (function () {
     notasCompra(R).forEach(function (n) { l2.push([N(n)]); });
     var l3 = [[{ t: 'Produção por lotes · ' + ev.titulo, s: 4 }]];
     R.lotes.forEach(function (l) {
-      l3.push([], [{ t: l.nome, s: 1 }], [T('Receita'), T('Quantidade')]);
-      l.itens.forEach(function (i) { l3.push([i.r, i.q || 0]); });
-      if (!l.itens.length) l3.push([N('Sem receitas neste lote.')]);
-      if (l.separar.length) { l3.push([T('Separar'), T('ml'), T('Embalagens')]); l.separar.forEach(function (s) { l3.push([s.insumo, { n: Math.round(s.ml * 10) / 10, s: 7 }, s.emb != null ? { n: Math.round(s.emb * 10) / 10, s: 7 } : '']); }); }
+      l3.push([], [{ t: l.nome, s: 4 }]);
+      if (!l.receitas.length) l3.push([N('Sem receitas com quantidade neste lote.')]);
+      l.receitas.forEach(function (rc) {
+        l3.push([], [B(rc.r), rc.q, 'drinks']);
+        if (rc.semFicha) l3.push([N('Sem ficha no Notion: sem ingredientes para escalar.')]);
+        else {
+          l3.push([T('Ingrediente'), T('Por drink (ml)'), T('No lote (ml)'), T('Embalagens')]);
+          rc.linhas.forEach(function (x) { l3.push([x.insumo, x.qtd != null ? x.qtd : 'sem quantidade', x.ml != null ? { n: Math.round(x.ml * 10) / 10, s: 7 } : '', x.emb != null ? { n: Math.round(x.emb * 10) / 10, s: 7 } : '']); });
+        }
+        if (rc.passos.length) { l3.push([B('Modo de preparo')]); rc.passos.forEach(function (p, k) { l3.push([(k + 1) + '. ' + p]); }); }
+        else l3.push([N('Sem modo de preparo na ficha.')]);
+      });
+      if (l.separar.length) { l3.push([], [T('Total do lote para separar'), T('ml'), T('Embalagens')]); l.separar.forEach(function (s) { l3.push([s.insumo, { n: Math.round(s.ml * 10) / 10, s: 7 }, s.emb != null ? { n: Math.round(s.emb * 10) / 10, s: 7 } : '']); }); }
       if (l.semQtd.length) l3.push([N('Sem quantidade na ficha, fora da soma: ' + l.semQtd.join(', ') + '.')]);
     });
     var l4 = [[{ t: 'Utensílios e equipamentos · ' + ev.titulo, s: 4 }], [], [T('Item'), T('Quantidade'), T('Separado')]];
@@ -815,22 +877,22 @@ var EVX = (function () {
     var l5 = [[{ t: 'Equipe · ' + ev.titulo, s: 4 }], [], [T('Nome'), T('Função')]];
     R.equipe.forEach(function (p) { l5.push([p.nome, p.funcao]); });
     if (!R.equipe.length) l5.push([N('Equipe ainda não montada.')]);
-    var abas = [aba('Evento', [34, 40, 14, 14], l1), aba('Compra', [34, 12, 14, 14, 18, 14, 20], l2), aba('Lotes', [34, 12, 12], l3),
+    var abas = [aba('Evento', [34, 40, 14, 14], l1), aba('Compra', [34, 12, 14, 14, 18, 14, 20], l2), aba('Lotes', [40, 14, 14, 12], l3),
       aba('Utensílios', [40, 12, 12], l4), aba('Equipe', [30, 26], l5)];
     var moeda = '&quot;R' + '$&quot;\\ #,##0.00';
     var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-      '<numFmts count="2"><numFmt numFmtId="164" formatCode="' + moeda + '"/><numFmt numFmtId="165" formatCode="#,##0.0"/></numFmts>' +
+      '<numFmts count="3"><numFmt numFmtId="164" formatCode="' + moeda + '"/><numFmt numFmtId="165" formatCode="#,##0.0"/><numFmt numFmtId="166" formatCode="0.0%"/></numFmts>' +
       '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>' +
       '<font><b/><sz val="14"/><name val="Calibri"/></font><font><i/><sz val="11"/><color rgb="FF8A8178"/><name val="Calibri"/></font></fonts>' +
       '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
       '<fill><patternFill patternType="solid"><fgColor rgb="FFF1E6D2"/><bgColor indexed="64"/></patternFill></fill></fills>' +
       '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
-      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8">' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">' +
       '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
       '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>' +
       '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
       '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
-      '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+      '<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
     var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
@@ -874,9 +936,10 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
+  return { horasEntre: horasEntre, horasTxt: horasTxt, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, chaveRec: chaveRec, porReceita: porReceita, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, brl: brl };
 })();
 
+var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", "Adicione todos os ingredientes exceto a água com gás e a guarnição", "Misture bem", "Adicione o gelo", "Faça o float com Angostura bitters e guarneça o cocktail"], "escarlate": ["Gele a taça e prepare a guarnição", "Na mini tin, adicione todos os ingredientes e bata o cocktail", "Sirva em coagem dupla na taça, sem gelo", "Adicione a espuma e o gengibre", "Finalize com a guarnição"], "samba a dois": ["Gele a taça e prepare a guarnição", "Na taça White Wine, adicione gelo e todos os ingredientes, exceto a Pink Lemonade", "Misture com colher bailarina", "Adicione a Pink Lemonade e mexa levemente com a colher bailarina", "Finalize com a guarnição"], "solsticio": ["Gele o copo e prepare a guarnição", "Bata os ingredientes na coqueteleira", "Sirva sobre o copo com gelo, em coagem simples", "Finalize com a guarnição"], "veltet berries": ["Gele o copo e adicione 120ml do pré-batch", "Adicione um gelo 50x65", "Guarneça o cocktail"], "carajillo": ["Gele o copo e prepare a guarnição"], "pina colada": ["Gele o copo e prepare a guarnição", "Bata todos os ingredientes em uma coqueteleira", "Sirva no copo sobre o gelo novo", "Finalize com a guarnição"], "aperol spritz": ["Gele a taça e prepare a guarnição", "Adicione gelo, Aperol e espumante e mexa levemente", "Complete com gelo e água com gás", "Mexa novamente", "Finalize com a guarnição"], "g t": ["Gele a taça e prepare a guarnição", "Adicione gelo, gin e complete com água tônica"], "limoncello spritz": ["Gele a taça e prepare a guarnição", "Na taça de Gin, adicione gelo e todos os ingredientes, exceto o espumante", "Complete com o espumante", "Finalize com a guarnição"], "luci": ["Gele o copo com gelo antes de servir", "No mini tin, macere a 1/2 tangerina", "Adicione os demais ingredientes + gelo e bata", "Sirva em coagem dupla sobre gelo comum", "Aromatize com zest de limão siciliano", "Finalize com a guarnição"], "producao velvet berries": ["Porcione todos os ingredientes em recipientes pequenos", "Bata os ingredientes da parte 1 com mixer de mão e coe bem", "Num recipiente grande misture os ingredientes da parte 2 (leite)", "Adicione devagar a parte 1 por cima da parte 2", "Misture devagar apenas duas vezes com a bailarina", "Geladeira por 40min", "Coe em filtro de papel, sem pressionar", "Envase e etiquete — manter sempre gelado"], "xarope simples": ["Adicione os dois ingredientes em uma panela e misture com um mixer de mão", "Leve ao fogo baixo até dissolver os grãos de açúcar", "Etiquetar e envasar a produção"]};
 
 (function () {
   var palco = document.getElementById('ev-palco');
@@ -909,15 +972,15 @@ var EVX = (function () {
       h += '<div class="ev-acoes"><button type="button" class="ev-btn" data-ev-pdf>Exportar PDF</button><button type="button" class="ev-btn" data-ev-xlsx>Exportar Excel</button>' +
         '<a class="ev-btn sec" href="app.html#/eventos/' + ev.id + '">Editar no site mobile</a></div>';
       if (!REC) h += '<p class="ev-aviso">As fichas não carregaram agora: o relatório sai sem a conta de insumos.</p>';
-      h += '<div class="ev-folha">' + EVX.html(EVX.monta(ev, REC)) + '</div>';
+      h += '<div class="ev-folha">' + EVX.html(EVX.monta(ev, REC, null, EV_PREP)) + '</div>';
     }
     palco.innerHTML = h + '</div></div>';
     palco.querySelectorAll('[data-ev]').forEach(function (b) {
       b.addEventListener('click', function () { location.hash = '#' + b.getAttribute('data-ev'); });
     });
     var pdf = palco.querySelector('[data-ev-pdf]'), xl = palco.querySelector('[data-ev-xlsx]');
-    if (pdf) pdf.addEventListener('click', function () { EVX.imprime(EVX.monta(ev, REC)); });
-    if (xl) xl.addEventListener('click', function () { var R = EVX.monta(ev, REC); EVX.baixa(EVX.xlsx(R), EVX.nomeArquivo(R, 'xlsx')); });
+    if (pdf) pdf.addEventListener('click', function () { EVX.imprime(EVX.monta(ev, REC, null, EV_PREP)); });
+    if (xl) xl.addEventListener('click', function () { var R = EVX.monta(ev, REC, null, EV_PREP); EVX.baixa(EVX.xlsx(R), EVX.nomeArquivo(R, 'xlsx')); });
   }
   Promise.all([api('/api/eventos'), api('/api/eventos/receitas')]).then(function (rs) {
     var re = rs[0];
