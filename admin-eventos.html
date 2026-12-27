@@ -542,7 +542,10 @@ var EVX = (function () {
       lotes: (p.lotes && p.lotes.length ? p.lotes : [{ nome: 'Lote 1', itens: [] }]).map(function (l, k) {
         return { nome: l.nome || ('Lote ' + (k + 1)), itens: (l.itens || []).map(function (i) { return { r: i.r, q: i.q || 0 }; }) };
       }),
-      checklist: (p.checklist || []).map(function (i) { return { item: i.item || '', qtd: i.qtd || null, ok: !!i.ok }; }),
+      checklist: (p.checklist || []).map(function (i) {
+        var l = i.loc && typeof i.loc === 'object' ? { qtd: i.loc.qtd || null, fornecedor: i.loc.fornecedor || '', custo: i.loc.custo != null ? Number(i.loc.custo) : null } : null;
+        return { item: i.item || '', qtd: i.qtd || null, ok: !!i.ok, cat: i.cat || null, loc: l };
+      }),
       equipe: (p.equipe || []).map(function (i) { return { p: i.p || null, nome: i.nome || '', funcao: i.funcao || '' }; }),
       metricas: metricasDe(p.metricas),
       logistica: logisticaDe(p.logistica),
@@ -775,10 +778,24 @@ var EVX = (function () {
         consumo: custos && !faltam && compra.length ? Math.round(consumo * 100) / 100 : null, baliza: custos && baliza, media: custos && media, semQtd: s.semQtd, semFicha: s.semFicha },
       lotes: lotes,
       conf: cardapio.filter(function (i) { return i.q > 0; }).map(function (i) { var t = nosLotes[i.r] || 0; return { r: i.r, cardapio: i.q, lotes: t, dif: t - i.q }; }),
-      checklist: P.checklist.filter(function (i) { return i.item; }),
+      checklist: utensilios(P.checklist, d),
       logistica: P.logistica || logisticaDe(null), equipe: envolvidos(P, pessoas), contatos: !!pessoas, avisos: pessoas ? avisos(ev, P, pessoas) : null,
       gerado: agora()
     };
+  }
+  // Utensílios com o inventário (27/12/2026): categoria, quanto o bar tem
+  // (contagem mais recente ou cadastro; null = sem contagem), falta e locação.
+  var UT_CATS = { copos: 'Copos e taças', utensilios: 'Utensílios', equipamentos: 'Equipamentos' };
+  function utensilios(lista, d) {
+    var inv = {};
+    ((d && d.utensilios) || []).forEach(function (u) { inv[u.nome] = u; });
+    var ordem = ['copos', 'utensilios', 'equipamentos'];
+    return lista.filter(function (i) { return i.item; }).map(function (i) {
+      var u = inv[i.item], cat = i.cat || (u && u.cat) || 'utensilios', disp = u ? u.disp : null;
+      return { item: i.item, qtd: i.qtd, ok: i.ok, cat: cat, catNome: UT_CATS[cat] || 'Utensílios', disp: disp, fora: !u,
+        dispTxt: !u ? 'fora do inventário' : disp == null ? 'sem contagem' : num(disp) + (u.disp_fonte === 'contagem' && u.disp_data ? ' (contagem de ' + dataBr(u.disp_data) + ')' : ' (cadastro)'),
+        falta: disp != null && i.qtd > disp ? i.qtd - disp : 0, loc: i.loc };
+    }).sort(function (a, b) { return ordem.indexOf(a.cat) - ordem.indexOf(b.cat); });
   }
   function notasCompra(R) {
     var n = [], c = R.compra;
@@ -898,9 +915,14 @@ var EVX = (function () {
     });
     var feitos = R.checklist.filter(function (i) { return i.ok; }).length;
     h += '<h2>Utensílios e equipamentos' + (R.checklist.length ? ' · ' + feitos + ' de ' + R.checklist.length + ' separados' : '') + '</h2>' +
-      (R.checklist.length ? tab([{ t: 'Item' }, { t: 'Qtd', n: 1 }, { t: 'Separado', n: 1 }], R.checklist.map(function (i) {
-        return '<tr><td>' + esc(i.item) + '</td><td class="n">' + (i.qtd != null ? num(i.qtd) : '—') + '</td><td class="n">' + (i.ok ? '<span class="ok">sim</span>' : 'não') + '</td></tr>';
-      })) : '<p class="vazio">Checklist vazio.</p>');
+      (R.checklist.length ? ['copos', 'utensilios', 'equipamentos'].map(function (c) {
+        var its = R.checklist.filter(function (i) { return i.cat === c; });
+        if (!its.length) return '';
+        return '<h3>' + esc(UT_CATS[c]) + '</h3>' + tab([{ t: 'Item' }, { t: 'Qtd', n: 1 }, { t: 'No inventário', n: 1 }, { t: 'Locação', n: 1 }, { t: 'Separado', n: 1 }], its.map(function (i) {
+          var lc = i.loc ? (i.loc.qtd ? num(i.loc.qtd) + ' un.' : 'sim') + (i.loc.fornecedor ? '<small>' + esc(i.loc.fornecedor) + '</small>' : '') + (R.custos && i.loc.custo != null ? '<small>' + esc(brl(i.loc.custo)) + '</small>' : '') : '—';
+          return '<tr><td>' + esc(i.item) + (i.falta ? '<small>falta ' + num(i.falta) + '</small>' : '') + '</td><td class="n">' + (i.qtd != null ? num(i.qtd) : '—') + '</td><td class="n">' + esc(i.dispTxt) + '</td><td class="n">' + lc + '</td><td class="n">' + (i.ok ? '<span class="ok">sim</span>' : 'não') + '</td></tr>';
+        }));
+      }).join('') : '<p class="vazio">Checklist vazio.</p>');
     h += '<p class="rod">Portal do Bar · Bento. Exportado em ' + esc(R.gerado) + ', com as fichas e os custos do Notion desse momento.</p></div>';
     return h;
   }
@@ -1018,8 +1040,11 @@ var EVX = (function () {
       if (l.separar.length) { l3.push([], [T('Total do lote para separar'), T('ml'), T('Embalagens')]); l.separar.forEach(function (s) { l3.push([s.insumo, { n: Math.round(s.ml * 10) / 10, s: 7 }, s.emb != null ? { n: Math.round(s.emb * 10) / 10, s: 7 } : '']); }); }
       if (l.semQtd.length) l3.push([N('Sem quantidade na ficha, fora da soma: ' + l.semQtd.join(', ') + '.')]);
     });
-    var l4 = [[{ t: 'Utensílios e equipamentos · ' + ev.titulo, s: 4 }], [], [T('Item'), T('Quantidade'), T('Separado')]];
-    R.checklist.forEach(function (i) { l4.push([i.item, i.qtd != null ? i.qtd : '', i.ok ? 'sim' : 'não']); });
+    var l4 = [[{ t: 'Utensílios e equipamentos · ' + ev.titulo, s: 4 }], [], [T('Categoria'), T('Item'), T('Quantidade'), T('No inventário'), T('Falta'), T('Locar (un.)'), T('Fornecedor da locação')].concat(R.custos ? [T('Custo da locação')] : []).concat([T('Separado')])];
+    R.checklist.forEach(function (i) {
+      l4.push([i.catNome, i.item, i.qtd != null ? i.qtd : '', i.fora ? 'fora do inventário' : i.disp != null ? i.disp : 'sem contagem', i.falta || '', i.loc && i.loc.qtd ? i.loc.qtd : i.loc ? 'sim' : '', i.loc ? i.loc.fornecedor : '']
+        .concat(R.custos ? [i.loc && i.loc.custo != null ? { n: i.loc.custo, s: 2 } : ''] : []).concat([i.ok ? 'sim' : 'não']));
+    });
     if (!R.checklist.length) l4.push([N('Checklist vazio.')]);
     var l5 = [[{ t: 'Envolvidos no evento · ' + ev.titulo, s: 4 }], [], [T('Nome'), T('Papel no evento'), T('Função no cadastro')].concat(R.contatos ? [T('WhatsApp'), T('E-mail')] : [])];
     R.equipe.forEach(function (p) { l5.push([p.nome, p.papel, p.funcao].concat(R.contatos ? [p.whatsapp ? foneTxt(p.whatsapp) : '', p.email] : [])); });
@@ -1030,7 +1055,7 @@ var EVX = (function () {
       R.avisos.forEach(function (a) { a.itens.forEach(function (x) { l6.push([a.rotulo, dataBr(a.data), x.nome, x.whatsapp ? foneTxt(x.whatsapp) : 'sem WhatsApp', x.texto]); }); });
     }
     var abas = [aba('Evento', [34, 40, 14, 14], l1), aba('Envolvidos', [30, 26, 22, 18, 30], l5)].concat(l6 ? [aba('Avisos', [16, 12, 26, 18, 90], l6)] : [])
-      .concat([aba('Compra', [34, 12, 14, 14, 18, 14, 20], l2), aba('Lotes', [40, 14, 14, 12], l3), aba('Utensílios', [40, 12, 12], l4)]);
+      .concat([aba('Compra', [34, 12, 14, 14, 18, 14, 20], l2), aba('Lotes', [40, 14, 14, 12], l3), aba('Utensílios', [16, 34, 12, 22, 10, 12, 24, 14, 10], l4)]);
     var moeda = '&quot;R' + '$&quot;\\ #,##0.00';
     var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
       '<numFmts count="3"><numFmt numFmtId="164" formatCode="' + moeda + '"/><numFmt numFmtId="165" formatCode="#,##0.0"/><numFmt numFmtId="166" formatCode="0.0%"/></numFmts>' +
