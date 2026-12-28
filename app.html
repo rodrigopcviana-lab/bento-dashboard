@@ -1381,10 +1381,11 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // têm arquivo em videos/ no site). Lista vazia = o chat não fala de vídeo.
   var VIDEOS = [];
   var GRUPO_ROT = { copo: 'Copos e taças', equipamento: 'Equipamentos', outro: 'Outros' };
-  var PREF = { equipe: '', maitres: 'maitres-', admin: 'admin-' };
+  var PREF = { equipe: '', maitres: 'maitres-', gerente: 'maitres-', admin: 'admin-' };
   // Garçom (24/11/2026) não tem página no site atual: o link "Site atual" some.
-  var HOME = { equipe: 'mural.html', maitres: 'maitres-mural.html', admin: 'admin-mural.html' };
-  var NOME = { equipe: 'Equipe de Bar', maitres: 'Maîtres', admin: 'Administração', garcom: 'Garçom', marketing: 'Marketing' };
+  // Gerente (28/12/2026) usa as páginas de Maîtres no site completo.
+  var HOME = { equipe: 'mural.html', maitres: 'maitres-mural.html', gerente: 'maitres-mural.html', admin: 'admin-mural.html' };
+  var NOME = { equipe: 'Equipe de Bar', maitres: 'Maîtres', gerente: 'Gerente', admin: 'Administração', garcom: 'Garçom', marketing: 'Marketing' };
   var LS = { sessao: 'bento_sessao', senha: 'bento_pessoa_senha', como: 'app_piloto_como', modo: 'app_piloto_modo' };
   var TURNO_ROT = { Dia: 'Almoço', Noite: 'Jantar' };
   var TIPOS = [['insumos', 'Insumos'], ['producoes', 'Produções'], ['copos', 'Copos e vidraria']];
@@ -1758,7 +1759,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     var nome1 = CTX.pessoa ? String(CTX.pessoa).trim().split(/\s+/)[0] : '';
     var temEscala = CTX.nav.some(function (n) { return n.id === 'escala'; });
     var sReal = sessao();
-    var temSite = !!sReal && ['equipe', 'maitres', 'admin'].indexOf(sReal.nivel) >= 0;
+    var temSite = !!sReal && ['equipe', 'maitres', 'gerente', 'admin'].indexOf(sReal.nivel) >= 0;
     // Topo de 30/11/2026 (pedido do Rodrigo): a escala, o computador, o
     // compartilhar e a conta saíram daqui. Escala e conta ficam no perfil (o
     // avatar); o computador virou a chave Celular | PC; compartilhar é a bola
@@ -3396,7 +3397,9 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     if (on) l[chave] = 1; else delete l[chave];
     try { localStorage.setItem(CT_LIDAS_KEY, JSON.stringify(l)); } catch (e) {}
   }
-  function ctVe(x) { return !x.n || x.n.indexOf(CTX.nivel) >= 0; }
+  // Gerente vê o material de Maîtres (os módulos não têm lista própria).
+  function nivConteudo() { return CTX.nivel === 'gerente' ? 'maitres' : CTX.nivel; }
+  function ctVe(x) { return !x.n || x.n.indexOf(nivConteudo()) >= 0; }
   function ctModulos() {
     return (CONTEUDO.modulos || []).filter(ctVe).map(function (m) {
       return { id: m.id, t: m.t, s: m.s, i: m.i, c: m.c, a: m.a.filter(ctVe) };
@@ -3553,7 +3556,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'mchbqghhcqbj';
+  var APP_BUILD = 'jdeppqsrfmcr';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -3687,7 +3690,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     else document.documentElement.removeAttribute('data-tema');
     rotulaTema();
   });
-  var PERFIL_SITE = { equipe: 'meu-perfil.html', maitres: 'maitres-meu-perfil.html', admin: 'admin-meu-perfil.html' };
+  var PERFIL_SITE = { equipe: 'meu-perfil.html', maitres: 'maitres-meu-perfil.html', gerente: 'maitres-meu-perfil.html', admin: 'admin-meu-perfil.html' };
   function fechaConta() { var d = document.getElementById('conta-dlg'); if (d) { if (d.close) d.close(); else d.removeAttribute('open'); } }
   function abreConta() {
     var d = document.getElementById('conta-dlg');
@@ -7248,7 +7251,7 @@ var EVX = (function () {
     if (pode('visitas.registro')) c.insertAdjacentHTML('beforeend', '<div class="blk"><a class="linha" href="#/visitas"><span class="t">Minhas visitas<small>Chegada, saída e as demandas de cada visita. Só você vê.</small></span><span class="v"></span></a></div>');
     if (pode('acessos.correcoes')) c.insertAdjacentHTML('beforeend', '<div class="blk"><a class="linha" href="#/correcoes"><span class="t">Avisos de erro<small>O que a equipe avisou que está errado. Nada muda sem você confirmar.</small></span><span class="v">' + (CTX.correcoes_pendentes ? '<span class="pill atencao">' + CTX.correcoes_pendentes + '</span>' : '') + '</span></a></div>');
     var t = CTX.tabela || [];
-    var niveis = CTX.niveis || ['equipe', 'maitres', 'admin'];
+    var niveis = CTX.niveis || ['equipe', 'maitres', 'gerente', 'admin'];
     var nomeTela = {};
     (CTX.nav || []).forEach(function (n) { nomeTela[n.id] = n.rotulo; });
     var h = '<div class="blk"><h2>Permissões por nível</h2><div class="tab-wrap"><table><thead><tr><th>Tela ou bloco</th>' +
@@ -7959,7 +7962,7 @@ var EVX = (function () {
   // vídeo...) E citar o assunto; sem isso é pergunta normal para a coordenação.
   var PEDE_AJUDA = /\b(como|onde|video|videos|tutorial|ensina|explica|aprender|ajuda|nao sei usar|nao entendi)\b/;
   function videosDoNivel() {
-    return (VIDEOS || []).filter(function (v) { return v.n.indexOf(CTX.nivel) >= 0; });
+    return (VIDEOS || []).filter(function (v) { return v.n.indexOf(nivConteudo()) >= 0; });
   }
   function casaVideo(texto) {
     var t = ' ' + norm(texto) + ' ';

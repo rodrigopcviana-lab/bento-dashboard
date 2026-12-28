@@ -253,7 +253,7 @@ window.sessaoBentoLer = function () {
 (function () {
   var s = window.sessaoBentoLer();
   if (!s || !s.previa) return;
-  var nomes = { equipe: 'Equipe de Bar', maitres: 'Maîtres', rh: 'RH', suprimentos: 'Suprimentos',
+  var nomes = { equipe: 'Equipe de Bar', maitres: 'Maîtres', gerente: 'Gerente', rh: 'RH', suprimentos: 'Suprimentos',
                 controladoria: 'Controladoria', diretoria: 'Diretoria' };
   function faixa() {
     if (document.getElementById('previa-faixa')) return;
@@ -307,7 +307,8 @@ window.irParaLoginBento = function () {
 };
 window.exigirNivel = function (niveisOk, slug) {
   var s = window.sessaoBentoLer();
-  if (s && niveisOk.indexOf(s.nivel) >= 0) return { ok: true, sessao: s };
+  // Gerente (28/12/2026) abre as páginas de Maîtres.
+  if (s && (niveisOk.indexOf(s.nivel) >= 0 || (s.nivel === 'gerente' && niveisOk.indexOf('maitres') >= 0))) return { ok: true, sessao: s };
   if (!s) { window.irParaLoginBento(); return { ok: false, redirecionou: true }; }
   document.body.innerHTML = '<div id="acesso-negado" class="capa-wrap capa-centro"><p class="capa-sub">'
     + 'Seu acesso atual não abre esta página. '
@@ -421,13 +422,13 @@ Sem senha? <a href="pedir-acesso.html">Peça a sua</a> · <a href="tutorial.html
   if (el) el.textContent = s + '.';
 })();
 (function () {
-  var HOME_POR_NIVEL = {"equipe": "mural.html", "maitres": "maitres-mural.html", "admin": "admin-mural.html", "rh": "rh.html", "suprimentos": "suprimentos-mural.html", "controladoria": "controladoria-mural.html", "diretoria": "diretoria-mural.html", "garcom": "app.html", "marketing": "app.html"};
+  var HOME_POR_NIVEL = {"equipe": "mural.html", "maitres": "maitres-mural.html", "gerente": "maitres-mural.html", "admin": "admin-mural.html", "rh": "rh.html", "suprimentos": "suprimentos-mural.html", "controladoria": "controladoria-mural.html", "diretoria": "diretoria-mural.html", "garcom": "app.html", "marketing": "app.html"};
   // Primeira tela pelo aparelho (30/11/2026, pedido do Rodrigo): quem entra
   // pelo celular abre o site mobile (app.html); pelo computador, o mural do
   // nível, como antes. Só para os níveis que têm tela no app. A chave
   // Celular | PC manda: a escolha fica guardada neste aparelho
   // (localStorage bento_versao) e vale para as próximas entradas.
-  var NIVEIS_APP = ['equipe', 'maitres', 'admin', 'garcom', 'marketing'];
+  var NIVEIS_APP = ['equipe', 'maitres', 'gerente', 'admin', 'garcom', 'marketing'];
   var VERSAO_KEY = 'bento_versao';
   function lsVersao() { try { return localStorage.getItem(VERSAO_KEY) || ''; } catch (e) { return ''; } }
   var pedida = new URLSearchParams(location.search).get('versao');
