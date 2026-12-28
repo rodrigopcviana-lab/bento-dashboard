@@ -3552,7 +3552,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'qnbgdmrqpnnf';
+  var APP_BUILD = 'acqrpfgjkqbg';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
@@ -3741,6 +3741,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // tem aquela tela ou permissão.
   var NOVIDADES = [
     { id: '2026-12-27p', t: 'Ranking com filtros e Treinamentos', d: 'No Ranking, busque um coquetel pelo nome, escolha a categoria em botões que mostram quantos coquetéis cada uma tem e o período em Mês, 3 meses ou 12 meses. A aba nova Treinamentos mostra os 5 autorais e os 5 clássicos que mais saem e, para quem vê a precificação, os 5 de cada que saem pouco com o melhor CMV. Toque num coquetel para ver ingredientes e modo de preparo da ficha.', tela: 'performance' },
+    { id: '2026-12-28a', t: 'Custo médio por drink e link do evento', d: 'Na Compra de insumos, quem vê custos encontra o custo médio por drink: o total da compra (com o preço cotado onde houver e a referência do Notion no resto) dividido pelo total de drinks do cardápio. O mesmo número sai no fim da compra no PDF e no Excel, que agora trazem também o link da página do evento no site.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27u', t: 'Quantidade de cada receita no evento', d: 'Ao tocar no nome de uma receita do cardápio, a ficha técnica mostra, ao lado do ml por drink, quanto de cada ingrediente vai para os drinks daquela receita no evento e quantas embalagens isso dá. A última coluna traz a embalagem de cada insumo (tamanho e, para quem vê custos, o preço dela), vinda do Notion.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27t', t: 'Métricas com escolha da estimativa', d: 'As duas estimativas agora se chamam Consumo dos convidados (quanto vão beber) e Produção do bar (quanto a equipe consegue servir). A menor vem marcada como sugerida, e um toque na outra faz o cardápio e a compra usarem ela; a escolha fica salva no evento. O consumo pode ser contado por hora de bar aberto ou pelo total de drinks que cada pessoa bebe no evento todo.', tela: 'eventos', pode: 'eventos.calculadora' },
     { id: '2026-12-27s', t: 'Cotação da compra de insumos', d: 'Na Compra de insumos, cada preço diz se é baliza de mercado ou custo do Notion. Os botões PDF da cotação, Copiar texto e Abrir no WhatsApp geram a lista para o comprador sem preço e sem baliza: insumo, unidades, tamanho da embalagem e total em ml, com o nome e a data do evento. Nada é enviado sozinho. Quem vê custos preenche o preço por unidade cotado em cada item e vê o total cotado e a diferença para a referência; isso sai também no PDF e no Excel do evento.', tela: 'eventos' },
@@ -4425,6 +4426,29 @@ var EVX = (function () {
     (lista || []).forEach(function (i) { if (i && i.insumo && i.preco != null && isFinite(Number(i.preco))) m[chaveRec(i.insumo)] = Number(i.preco); });
     return m;
   }
+  // Custo do evento (28/12/2026, pedido do Rodrigo): total da compra, com o
+  // preço cotado onde houver e a referência do Notion no resto, dividido pelo
+  // total de drinks do cardápio = custo médio por drink. Sem custo em algum
+  // insumo, não há total (custo parcial parece barato).
+  function custoEvento(linhas, drinks) {
+    var tot = 0, nCot = 0, nRef = 0, falta = 0;
+    (linhas || []).forEach(function (l) {
+      if (l.cotadoTotal != null) { tot += l.cotadoTotal; nCot++; }
+      else if (l.custo != null) { tot += l.custo; nRef++; }
+      else falta++;
+    });
+    if (!linhas || !linhas.length) return null;
+    var total = falta ? null : Math.round(tot * 100) / 100;
+    return { total: total, drinks: drinks, medio: total != null && drinks > 0 ? Math.round(total / drinks * 100) / 100 : null, nCot: nCot, nRef: nRef, falta: falta,
+      fonte: nCot && nRef ? 'cotado em ' + nCot + ' de ' + (nCot + nRef) + ' itens, referência do Notion no resto' : nCot ? 'tudo cotado' : 'referência do Notion, baliza ou custo' };
+  }
+  function custoEventoTxt(ce) {
+    if (!ce) return '';
+    if (ce.total == null) return 'Sem custo médio por drink: ' + ce.falta + (ce.falta === 1 ? ' insumo está' : ' insumos estão') + ' sem custo.';
+    return 'Custo do evento: ' + brl(ce.total) + ' (' + ce.fonte + ')' + (ce.medio != null ? ' ÷ ' + num(ce.drinks) + ' drinks = ' + brl(ce.medio) + ' por drink, em média.' : '.') +
+      ' Conta as embalagens inteiras compradas, com a sobra.';
+  }
+  function linkEvento(ev) { return ev && ev.id ? 'https://rodrigopcviana-lab.github.io/bento-dashboard/app.html#/eventos/' + ev.id : ''; }
   // Pedido de cotação para o comprador: sem preço e sem baliza, só o que
   // comprar. O texto é para quem monta o evento mandar do próprio WhatsApp.
   function pedidoCotacao(ev, linhas) {
@@ -4715,7 +4739,8 @@ var EVX = (function () {
       ev: ev, custos: custos, temFichas: !!(d && d.fichas), cardapio: cardapio, est: E, somaCard: somaCard,
       compra: { linhas: compra, total: custos && !faltam && compra.length ? Math.round(total * 100) / 100 : null, faltam: faltam,
         consumo: custos && !faltam && compra.length ? Math.round(consumo * 100) / 100 : null, baliza: custos && baliza, media: custos && media, semQtd: s.semQtd, semFicha: s.semFicha,
-        cotado: custos && ct.n ? { total: Math.round(ct.total * 100) / 100, n: ct.n, base: Math.round(ct.base * 100) / 100, semBase: ct.semBase } : null },
+        cotado: custos && ct.n ? { total: Math.round(ct.total * 100) / 100, n: ct.n, base: Math.round(ct.base * 100) / 100, semBase: ct.semBase } : null,
+        evento: custos ? custoEvento(compra, cardapio.reduce(function (a, i) { return a + (i.q || 0); }, 0)) : null },
       lotes: lotes,
       conf: cardapio.filter(function (i) { return i.q > 0; }).map(function (i) { var t = nosLotes[i.r] || 0; return { r: i.r, cardapio: i.q, lotes: t, dif: t - i.q }; }),
       checklist: utensilios(P.checklist, d),
@@ -4778,7 +4803,8 @@ var EVX = (function () {
   // HTML do relatório: o mesmo para a tela do computador e para o PDF.
   function html(R) {
     var ev = R.ev, h = '<div class="evx"><style>' + CSS + '</style>';
-    h += '<h1>' + esc(ev.titulo) + '</h1><p class="sub">' + esc([dataLonga(ev.data)].concat(infoEv(ev)).join(' · ')) + '</p>';
+    h += '<h1>' + esc(ev.titulo) + '</h1><p class="sub">' + esc([dataLonga(ev.data)].concat(infoEv(ev)).join(' · ')) + '</p>' +
+      (linkEvento(ev) ? '<p class="sub">Página do evento no site: <a href="' + esc(linkEvento(ev)) + '">' + esc(linkEvento(ev)) + '</a></p>' : '');
     var tab = function (cab, linhas, pe) {
       return '<table><thead><tr>' + cab.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         linhas.join('') + '</tbody>' + (pe || '') + '</table>';
@@ -4833,6 +4859,7 @@ var EVX = (function () {
         (temCot ? '<td class="n">' + esc(brl(R.compra.cotado.total)) + '<small>' + R.compra.cotado.n + ' de ' + R.compra.linhas.length + ' cotados</small></td>' : '') + '</tr></tfoot>' : '');
     }
     notasCompra(R).forEach(function (n) { h += '<p class="nota">' + esc(n) + '</p>'; });
+    if (R.compra.evento) h += '<p class="nota"><b>' + esc(custoEventoTxt(R.compra.evento)) + '</b></p>';
     h += '<h2>Produção por lotes</h2>';
     var algum = R.lotes.some(function (l) { return l.itens.length; });
     if (algum && R.conf.length) h += R.conf.every(function (c) { return !c.dif; }) ? '<p class="nota">Os lotes fecham com o cardápio.</p>'
@@ -4928,6 +4955,7 @@ var EVX = (function () {
   function xlsx(R) {
     var ev = R.ev, T = function (t) { return { t: t, s: 5 }; }, B = function (t) { return { t: t, s: 1 }; }, N = function (t) { return { t: t, s: 6 }; };
     var l1 = [[{ t: ev.titulo, s: 4 }], [B('Data'), dataLonga(ev.data)]];
+    if (linkEvento(ev)) l1.push([B('Página no site'), linkEvento(ev)]);
     if (ev.hora) l1.push([B('Hora'), String(ev.hora).replace(':', 'h')]);
     if (ev.tipo) l1.push([B('Tipo'), ev.tipo]);
     if (ev.pessoas != null) l1.push([B('Pessoas'), ev.pessoas]);
@@ -4971,6 +4999,12 @@ var EVX = (function () {
     if (R.compra.total != null || R.compra.cotado) l2.push(['', '', '', '', B('Total da compra'), R.compra.total != null ? { n: R.compra.total, s: 3 } : '', '', '', R.compra.cotado ? { n: R.compra.cotado.total, s: 3 } : '']);
     if (!R.compra.linhas.length) l2.push([N(R.temFichas ? 'Sem receitas com quantidade no cardápio.' : 'As fichas não carregaram: sem a conta de insumos.')]);
     notasCompra(R).forEach(function (n) { l2.push([N(n)]); });
+    var ce2 = R.compra.evento;
+    if (ce2) {
+      l2.push([]);
+      if (ce2.total != null) { l2.push([B('Custo do evento'), { n: ce2.total, s: 3 }, ce2.fonte]); l2.push([B('Drinks no cardápio'), ce2.drinks]); if (ce2.medio != null) l2.push([B('Custo médio por drink'), { n: ce2.medio, s: 3 }]); }
+      else l2.push([N(custoEventoTxt(ce2))]);
+    }
     var l3 = [[{ t: 'Produção por lotes · ' + ev.titulo, s: 4 }]];
     R.lotes.forEach(function (l) {
       l3.push([], [{ t: l.nome + (l.total ? ' · ' + num(l.total) + ' drinks' : ''), s: 4 }]);
@@ -5062,7 +5096,7 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { pedidoCotacao: pedidoCotacao, cotacaoMapa: cotacaoMapa, horasEntre: horasEntre, horasTxt: horasTxt, turnoTxt: turnoTxt, escalaTotal: escalaTotal, horaOk: horaOk, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, contaTxt: contaTxt, logTxt: logTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
+  return { custoEvento: custoEvento, custoEventoTxt: custoEventoTxt, linkEvento: linkEvento, pedidoCotacao: pedidoCotacao, cotacaoMapa: cotacaoMapa, horasEntre: horasEntre, horasTxt: horasTxt, turnoTxt: turnoTxt, escalaTotal: escalaTotal, horaOk: horaOk, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, contaTxt: contaTxt, logTxt: logTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
 })();
 
   function evPlanoDe(x) { return EVX.plano(x); }
@@ -5073,10 +5107,10 @@ var EVX = (function () {
   function evMoedaIn(v) { return v == null ? '' : String(v.toFixed(2)).replace('.', ','); }
   // Compra em linhas de dois níveis (27/12/2026, pedido do Rodrigo): insumo e
   // quanto comprar em destaque; ml, embalagem, fonte e custo embaixo; total no topo.
-  function evTabCompra(s, custos, cot, edita) {
+  function evTabCompra(s, custos, cot, edita, drinks) {
     cot = cot || {};
     if (!s.linhas.length) return '<p class="vazio">Defina as receitas e as quantidades no cardápio acima para ver o que comprar.</p>';
-    var tc = 0, tu = 0, faltam = 0, baliza = false, qn = 0, qt = 0, qb = 0;
+    var tc = 0, tu = 0, faltam = 0, baliza = false, qn = 0, qt = 0, qb = 0, et = 0, ef = 0;
     // Maior custo primeiro; sem custo no fim (27/12/2026, revisão da página).
     var cus = function (l) { return custos && l.volume && l.garrafa ? Math.ceil(l.ml / l.volume - 1e-9) * l.garrafa : -1; };
     var linhas = s.linhas.slice().sort(function (a, b) { return cus(b) - cus(a) || b.ml - a.ml; }).map(function (l) {
@@ -5090,6 +5124,7 @@ var EVX = (function () {
       if (custos) { if (c == null) faltam++; else { tc += c; tu += l.ml * l.rsml; } }
       var pc = custos ? cot[EVX.chaveRec(l.insumo)] : null, ctot = pc != null && un != null ? un * pc : null, cq = '';
       if (ctot != null) { qn++; qt += ctot; if (c != null) qb += c; }
+      if (custos) { if (ctot != null) et += ctot; else if (c != null) et += c; else ef++; }
       if (custos && un != null && (edita || pc != null)) {
         var dif = ctot != null && c != null ? ctot - c : null, ref = ft === 'baliza de mercado' ? 'a baliza' : 'o custo do Notion';
         cq = '<div class="cq"><span>Cotado por unidade</span>' + (edita ? '<input inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Preço cotado por unidade de ' + esc(l.insumo) + '" value="' + esc(evMoedaIn(pc)) + '" data-evcq="' + esc(l.insumo) + '">' : '<b>' + esc(dinheiro(pc)) + '</b>') +
@@ -5101,7 +5136,11 @@ var EVX = (function () {
     var topo = '<div class="evc-cpt"><span>' + s.linhas.length + (s.linhas.length === 1 ? ' insumo' : ' insumos') + '</span>' +
       (custos ? (faltam ? '<span class="sem">' + faltam + ' sem custo: sem total</span>' : '<b>' + esc(dinheiro(tc)) + '</b>') : '') + '</div>' +
       (qn ? '<div class="evc-cpq"><span>Cotado: <b>' + esc(dinheiro(qt)) + '</b> em ' + qn + ' de ' + s.linhas.length + ' itens</span>' +
-        (qb > 0 ? '<span>' + (Math.abs(qt - qb) < 0.005 ? 'igual à referência desses itens' : esc(dinheiro(Math.abs(qt - qb))) + (qt < qb ? ' abaixo' : ' acima') + ' da referência desses itens (' + esc(dinheiro(qb)) + ')') + '</span>' : '') + '</div>' : '');
+        (qb > 0 ? '<span>' + (Math.abs(qt - qb) < 0.005 ? 'igual à referência desses itens' : esc(dinheiro(Math.abs(qt - qb))) + (qt < qb ? ' abaixo' : ' acima') + ' da referência desses itens (' + esc(dinheiro(qb)) + ')') + '</span>' : '') + '</div>' : '') +
+      // Custo médio por drink (28/12/2026, pedido do Rodrigo): total da compra,
+      // cotado onde houver, ÷ drinks do cardápio.
+      (custos && !ef && drinks > 0 ? '<div class="evc-cpq"><span>Custo médio por drink: <b>' + esc(dinheiro(et / drinks)) + '</b></span><span>' + esc(dinheiro(et)) + ' ÷ ' + evNum(drinks) + ' drinks · ' +
+        (qn ? (qn === s.linhas.length ? 'tudo cotado' : 'cotado em ' + qn + ' de ' + s.linhas.length + ' itens') : 'pela referência do Notion') + '</span></div>' : '');
     var notas = [];
     if (custos && faltam) notas.push('Custo parcial parece barato, então não há total enquanto faltar custo no banco de insumos.');
     if (custos && !faltam) notas.push('O que os drinks consomem de fato (ml × custo por ml): ' + dinheiro(tu) + '. A diferença é a sobra das embalagens.');
@@ -5772,7 +5811,7 @@ var EVX = (function () {
         : '<div class="d">' + chipConta(E, 'd') + chipConta(E, 'c') + '</div>' +
           '<p>' + esc(EVX.textoEstimativa(E)) + '</p>';
       var fcq = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-evcq');
-      if (!fcq) bc.querySelector('[data-evres="c"]').innerHTML = evTabCompra(evSoma(P.cardapio, porNome), d.custos, EVX.cotacaoMapa(P.cotacao), salva);
+      if (!fcq) bc.querySelector('[data-evres="c"]').innerHTML = evTabCompra(evSoma(P.cardapio, porNome), d.custos, EVX.cotacaoMapa(P.cotacao), salva, somaC);
       var temCard = P.cardapio.some(function (x) { return x.r; });
       P.lotes.forEach(function (l, k) { var e = bl.querySelector('[data-evres="l' + k + '"]'); if (e) e.innerHTML = temCard || l.itens.length ? evLoteReceitas(l.itens, porNome) : ''; });
       var nosLotes = {};

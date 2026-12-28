@@ -539,6 +539,29 @@ var EVX = (function () {
     (lista || []).forEach(function (i) { if (i && i.insumo && i.preco != null && isFinite(Number(i.preco))) m[chaveRec(i.insumo)] = Number(i.preco); });
     return m;
   }
+  // Custo do evento (28/12/2026, pedido do Rodrigo): total da compra, com o
+  // preço cotado onde houver e a referência do Notion no resto, dividido pelo
+  // total de drinks do cardápio = custo médio por drink. Sem custo em algum
+  // insumo, não há total (custo parcial parece barato).
+  function custoEvento(linhas, drinks) {
+    var tot = 0, nCot = 0, nRef = 0, falta = 0;
+    (linhas || []).forEach(function (l) {
+      if (l.cotadoTotal != null) { tot += l.cotadoTotal; nCot++; }
+      else if (l.custo != null) { tot += l.custo; nRef++; }
+      else falta++;
+    });
+    if (!linhas || !linhas.length) return null;
+    var total = falta ? null : Math.round(tot * 100) / 100;
+    return { total: total, drinks: drinks, medio: total != null && drinks > 0 ? Math.round(total / drinks * 100) / 100 : null, nCot: nCot, nRef: nRef, falta: falta,
+      fonte: nCot && nRef ? 'cotado em ' + nCot + ' de ' + (nCot + nRef) + ' itens, referência do Notion no resto' : nCot ? 'tudo cotado' : 'referência do Notion, baliza ou custo' };
+  }
+  function custoEventoTxt(ce) {
+    if (!ce) return '';
+    if (ce.total == null) return 'Sem custo médio por drink: ' + ce.falta + (ce.falta === 1 ? ' insumo está' : ' insumos estão') + ' sem custo.';
+    return 'Custo do evento: ' + brl(ce.total) + ' (' + ce.fonte + ')' + (ce.medio != null ? ' ÷ ' + num(ce.drinks) + ' drinks = ' + brl(ce.medio) + ' por drink, em média.' : '.') +
+      ' Conta as embalagens inteiras compradas, com a sobra.';
+  }
+  function linkEvento(ev) { return ev && ev.id ? 'https://rodrigopcviana-lab.github.io/bento-dashboard/app.html#/eventos/' + ev.id : ''; }
   // Pedido de cotação para o comprador: sem preço e sem baliza, só o que
   // comprar. O texto é para quem monta o evento mandar do próprio WhatsApp.
   function pedidoCotacao(ev, linhas) {
@@ -829,7 +852,8 @@ var EVX = (function () {
       ev: ev, custos: custos, temFichas: !!(d && d.fichas), cardapio: cardapio, est: E, somaCard: somaCard,
       compra: { linhas: compra, total: custos && !faltam && compra.length ? Math.round(total * 100) / 100 : null, faltam: faltam,
         consumo: custos && !faltam && compra.length ? Math.round(consumo * 100) / 100 : null, baliza: custos && baliza, media: custos && media, semQtd: s.semQtd, semFicha: s.semFicha,
-        cotado: custos && ct.n ? { total: Math.round(ct.total * 100) / 100, n: ct.n, base: Math.round(ct.base * 100) / 100, semBase: ct.semBase } : null },
+        cotado: custos && ct.n ? { total: Math.round(ct.total * 100) / 100, n: ct.n, base: Math.round(ct.base * 100) / 100, semBase: ct.semBase } : null,
+        evento: custos ? custoEvento(compra, cardapio.reduce(function (a, i) { return a + (i.q || 0); }, 0)) : null },
       lotes: lotes,
       conf: cardapio.filter(function (i) { return i.q > 0; }).map(function (i) { var t = nosLotes[i.r] || 0; return { r: i.r, cardapio: i.q, lotes: t, dif: t - i.q }; }),
       checklist: utensilios(P.checklist, d),
@@ -892,7 +916,8 @@ var EVX = (function () {
   // HTML do relatório: o mesmo para a tela do computador e para o PDF.
   function html(R) {
     var ev = R.ev, h = '<div class="evx"><style>' + CSS + '</style>';
-    h += '<h1>' + esc(ev.titulo) + '</h1><p class="sub">' + esc([dataLonga(ev.data)].concat(infoEv(ev)).join(' · ')) + '</p>';
+    h += '<h1>' + esc(ev.titulo) + '</h1><p class="sub">' + esc([dataLonga(ev.data)].concat(infoEv(ev)).join(' · ')) + '</p>' +
+      (linkEvento(ev) ? '<p class="sub">Página do evento no site: <a href="' + esc(linkEvento(ev)) + '">' + esc(linkEvento(ev)) + '</a></p>' : '');
     var tab = function (cab, linhas, pe) {
       return '<table><thead><tr>' + cab.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         linhas.join('') + '</tbody>' + (pe || '') + '</table>';
@@ -947,6 +972,7 @@ var EVX = (function () {
         (temCot ? '<td class="n">' + esc(brl(R.compra.cotado.total)) + '<small>' + R.compra.cotado.n + ' de ' + R.compra.linhas.length + ' cotados</small></td>' : '') + '</tr></tfoot>' : '');
     }
     notasCompra(R).forEach(function (n) { h += '<p class="nota">' + esc(n) + '</p>'; });
+    if (R.compra.evento) h += '<p class="nota"><b>' + esc(custoEventoTxt(R.compra.evento)) + '</b></p>';
     h += '<h2>Produção por lotes</h2>';
     var algum = R.lotes.some(function (l) { return l.itens.length; });
     if (algum && R.conf.length) h += R.conf.every(function (c) { return !c.dif; }) ? '<p class="nota">Os lotes fecham com o cardápio.</p>'
@@ -1042,6 +1068,7 @@ var EVX = (function () {
   function xlsx(R) {
     var ev = R.ev, T = function (t) { return { t: t, s: 5 }; }, B = function (t) { return { t: t, s: 1 }; }, N = function (t) { return { t: t, s: 6 }; };
     var l1 = [[{ t: ev.titulo, s: 4 }], [B('Data'), dataLonga(ev.data)]];
+    if (linkEvento(ev)) l1.push([B('Página no site'), linkEvento(ev)]);
     if (ev.hora) l1.push([B('Hora'), String(ev.hora).replace(':', 'h')]);
     if (ev.tipo) l1.push([B('Tipo'), ev.tipo]);
     if (ev.pessoas != null) l1.push([B('Pessoas'), ev.pessoas]);
@@ -1085,6 +1112,12 @@ var EVX = (function () {
     if (R.compra.total != null || R.compra.cotado) l2.push(['', '', '', '', B('Total da compra'), R.compra.total != null ? { n: R.compra.total, s: 3 } : '', '', '', R.compra.cotado ? { n: R.compra.cotado.total, s: 3 } : '']);
     if (!R.compra.linhas.length) l2.push([N(R.temFichas ? 'Sem receitas com quantidade no cardápio.' : 'As fichas não carregaram: sem a conta de insumos.')]);
     notasCompra(R).forEach(function (n) { l2.push([N(n)]); });
+    var ce2 = R.compra.evento;
+    if (ce2) {
+      l2.push([]);
+      if (ce2.total != null) { l2.push([B('Custo do evento'), { n: ce2.total, s: 3 }, ce2.fonte]); l2.push([B('Drinks no cardápio'), ce2.drinks]); if (ce2.medio != null) l2.push([B('Custo médio por drink'), { n: ce2.medio, s: 3 }]); }
+      else l2.push([N(custoEventoTxt(ce2))]);
+    }
     var l3 = [[{ t: 'Produção por lotes · ' + ev.titulo, s: 4 }]];
     R.lotes.forEach(function (l) {
       l3.push([], [{ t: l.nome + (l.total ? ' · ' + num(l.total) + ' drinks' : ''), s: 4 }]);
@@ -1176,7 +1209,7 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { pedidoCotacao: pedidoCotacao, cotacaoMapa: cotacaoMapa, horasEntre: horasEntre, horasTxt: horasTxt, turnoTxt: turnoTxt, escalaTotal: escalaTotal, horaOk: horaOk, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, contaTxt: contaTxt, logTxt: logTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
+  return { custoEvento: custoEvento, custoEventoTxt: custoEventoTxt, linkEvento: linkEvento, pedidoCotacao: pedidoCotacao, cotacaoMapa: cotacaoMapa, horasEntre: horasEntre, horasTxt: horasTxt, turnoTxt: turnoTxt, escalaTotal: escalaTotal, horaOk: horaOk, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, contaTxt: contaTxt, logTxt: logTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
 })();
 
 var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", "Adicione todos os ingredientes exceto a água com gás e a guarnição", "Misture bem", "Adicione o gelo", "Faça o float com Angostura bitters e guarneça o cocktail"], "escarlate": ["Gele a taça e prepare a guarnição", "Na mini tin, adicione todos os ingredientes e bata o cocktail", "Sirva em coagem dupla na taça, sem gelo", "Adicione a espuma e o gengibre", "Finalize com a guarnição"], "samba a dois": ["Gele a taça e prepare a guarnição", "Na taça White Wine, adicione gelo e todos os ingredientes, exceto a Pink Lemonade", "Misture com colher bailarina", "Adicione a Pink Lemonade e mexa levemente com a colher bailarina", "Finalize com a guarnição"], "solsticio": ["Gele o copo e prepare a guarnição", "Bata os ingredientes na coqueteleira", "Sirva sobre o copo com gelo, em coagem simples", "Finalize com a guarnição"], "veltet berries": ["Gele o copo e adicione 120ml do pré-batch", "Adicione um gelo 50x65", "Guarneça o cocktail"], "carajillo": ["Gele o copo e prepare a guarnição"], "pina colada": ["Gele o copo e prepare a guarnição", "Bata todos os ingredientes em uma coqueteleira", "Sirva no copo sobre o gelo novo", "Finalize com a guarnição"], "aperol spritz": ["Gele a taça e prepare a guarnição", "Adicione gelo, Aperol e espumante e mexa levemente", "Complete com gelo e água com gás", "Mexa novamente", "Finalize com a guarnição"], "g t": ["Gele a taça e prepare a guarnição", "Adicione gelo, gin e complete com água tônica"], "limoncello spritz": ["Gele a taça e prepare a guarnição", "Na taça de Gin, adicione gelo e todos os ingredientes, exceto o espumante", "Complete com o espumante", "Finalize com a guarnição"], "luci": ["Gele o copo com gelo antes de servir", "No mini tin, macere a 1/2 tangerina", "Adicione os demais ingredientes + gelo e bata", "Sirva em coagem dupla sobre gelo comum", "Aromatize com zest de limão siciliano", "Finalize com a guarnição"], "producao velvet berries": ["Porcione todos os ingredientes em recipientes pequenos", "Bata os ingredientes da parte 1 com mixer de mão e coe bem", "Num recipiente grande misture os ingredientes da parte 2 (leite)", "Adicione devagar a parte 1 por cima da parte 2", "Misture devagar apenas duas vezes com a bailarina", "Geladeira por 40min", "Coe em filtro de papel, sem pressionar", "Envase e etiquete — manter sempre gelado"], "xarope simples": ["Adicione os dois ingredientes em uma panela e misture com um mixer de mão", "Leve ao fogo baixo até dissolver os grãos de açúcar", "Etiquetar e envasar a produção"]};
@@ -1256,7 +1289,7 @@ var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", 
   <div class="sino-lista" id="sino-lista-nov" hidden></div>
 </div>
 
-<p class="nota">Portal do Bar · Bento · atualizado em 27/12/2026.</p>
+<p class="nota">Portal do Bar · Bento · atualizado em 28/12/2026.</p>
 <!-- Gerado automaticamente por bento/portal_gen.py — não editar este arquivo à mão. -->
 
 <script>if (window.FilaOffline) window.FilaOffline.iniciarSelo({"elId": "fila-selo", "destinos": {"registro": "registro.html", "turno": "turno.html", "contagem": "contagem-insumos.html"}});</script>
