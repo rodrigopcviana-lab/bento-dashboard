@@ -804,15 +804,30 @@ var EVX = (function () {
   // Lote por receita (27/12/2026, pedido do Rodrigo): cada receita do lote com
   // os ingredientes da ficha escalados para a quantidade e o modo de preparo
   // da ficha. preparos liga a chave da receita aos passos; sem passos, passos fica vazio.
-  function porReceita(itens, porNome, preparos) {
+  // Custo da receita no lote (28/12/2026, pedido do Rodrigo): ml × preço por
+  // ml, com o preço cotado da embalagem onde houver (cot = cotacaoMapa) e o do
+  // Notion no resto. Só sai quando as fichas trazem dinheiro (quem lê custos).
+  function porReceita(itens, porNome, preparos, cot) {
+    cot = cot || {};
     return itens.filter(function (it) { return it.r && it.q > 0; }).map(function (it) {
-      var f = porNome[it.r];
+      var f = porNome[it.r], porDrink = 0, semCusto = 0, temDinheiro = false, orig = {};
       var linhas = f ? f.linhas.map(function (l) {
         var ml = l.qtd == null ? null : l.qtd * it.q;
+        var pc = cot[chaveRec(l.insumo)], rs = null, o = null;
+        if ('garrafa' in l || 'rs_ml' in l) temDinheiro = true;
+        if (pc != null && l.volume) { rs = pc / l.volume; o = 'cotado'; }
+        else if (l.rs_ml != null) { rs = l.rs_ml; o = fonteTxt(l.fonte) === 'baliza de mercado' ? 'baliza de mercado' : 'custo do Notion'; }
+        if (rs != null && l.qtd != null) { porDrink += rs * l.qtd; orig[o] = 1; } else semCusto++;
         return { insumo: l.insumo, qtd: l.qtd, ml: ml, emb: ml != null && l.volume ? ml / l.volume : null };
       }) : [];
-      return { r: it.r, q: it.q, semFicha: !f, linhas: linhas, passos: (preparos && preparos[chaveRec(it.r)]) || [] };
+      var custo = temDinheiro && f && !semCusto ? { porDrink: Math.round(porDrink * 100) / 100, total: Math.round(porDrink * it.q * 100) / 100, origem: Object.keys(orig).join(' + ') } : temDinheiro && f ? { falta: semCusto } : null;
+      return { r: it.r, q: it.q, semFicha: !f, linhas: linhas, passos: (preparos && preparos[chaveRec(it.r)]) || [], custo: custo };
     });
+  }
+  function custoRcTxt(c) {
+    if (!c) return '';
+    if (c.falta) return 'Sem custo da receita: falta custo em ' + c.falta + (c.falta === 1 ? ' ingrediente.' : ' ingredientes.');
+    return 'Custo: ' + brl(c.total) + ' no lote · ' + brl(c.porDrink) + ' por drink (' + c.origem + ').';
   }
 
   // Tudo o que o relatório mostra, já calculado. ev = linha de GET /api/eventos;
@@ -841,7 +856,7 @@ var EVX = (function () {
       l.itens.forEach(function (i) { if (i.r) nosLotes[i.r] = (nosLotes[i.r] || 0) + (i.q || 0); });
       var sl = soma(l.itens, porNome);
       var its = l.itens.filter(function (i) { return i.r; }).sort(function (a, b) { return (b.q || 0) - (a.q || 0); });
-      return { nome: l.nome, total: its.reduce(function (a, i) { return a + (i.q || 0); }, 0), itens: its, receitas: porReceita(its, porNome, preparos), separar: sl.linhas.map(function (x) { return { insumo: x.insumo, ml: x.ml, emb: x.volume ? x.ml / x.volume : null }; }), semQtd: sl.semQtd };
+      return { nome: l.nome, total: its.reduce(function (a, i) { return a + (i.q || 0); }, 0), itens: its, receitas: porReceita(its, porNome, preparos, custos ? cotacaoMapa(P.cotacao) : null), separar: sl.linhas.map(function (x) { return { insumo: x.insumo, ml: x.ml, emb: x.volume ? x.ml / x.volume : null }; }), semQtd: sl.semQtd };
     });
     var cardapio = P.cardapio.filter(function (i) { return i.r; }).slice().sort(function (a, b) { return (b.q || 0) - (a.q || 0); }).map(function (i) {
       return { r: i.r, q: i.q, cats: porNome[i.r] ? (porNome[i.r].categorias || []).join(', ') : '' };
@@ -988,6 +1003,7 @@ var EVX = (function () {
         else h += tab([{ t: 'Ingrediente' }, { t: 'Por drink (ml)', n: 1 }, { t: 'No lote (ml)', n: 1 }, { t: 'Embalagens', n: 1 }], rc.linhas.map(function (x) {
           return '<tr><td>' + esc(x.insumo) + '</td><td class="n">' + (x.qtd != null ? num(x.qtd, 1) : 'sem quantidade') + '</td><td class="n">' + (x.ml != null ? num(x.ml, 1) : '—') + '</td><td class="n">' + (x.emb != null ? num(x.emb, 1) : '—') + '</td></tr>';
         }));
+        if (rc.custo) h += '<p class="nota"><b>' + esc(custoRcTxt(rc.custo)) + '</b></p>';
         h += rc.passos.length ? '<p class="mp">Modo de preparo</p><ol>' + rc.passos.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol>'
           : '<p class="nota">Sem modo de preparo na ficha.</p>';
         h += '</div>';
@@ -1129,6 +1145,7 @@ var EVX = (function () {
           l3.push([T('Ingrediente'), T('Por drink (ml)'), T('No lote (ml)'), T('Embalagens')]);
           rc.linhas.forEach(function (x) { l3.push([x.insumo, x.qtd != null ? x.qtd : 'sem quantidade', x.ml != null ? { n: Math.round(x.ml * 10) / 10, s: 7 } : '', x.emb != null ? { n: Math.round(x.emb * 10) / 10, s: 7 } : '']); });
         }
+        if (rc.custo) l3.push(rc.custo.falta ? [N(custoRcTxt(rc.custo))] : [B('Custo no lote'), { n: rc.custo.total, s: 3 }, B('Por drink'), { n: rc.custo.porDrink, s: 3 }, rc.custo.origem]);
         if (rc.passos.length) { l3.push([B('Modo de preparo')]); rc.passos.forEach(function (p, k) { l3.push([(k + 1) + '. ' + p]); }); }
         else l3.push([N('Sem modo de preparo na ficha.')]);
       });
@@ -1209,7 +1226,7 @@ var EVX = (function () {
       setTimeout(function () { f.remove(); }, 60000);
     }, 250);
   }
-  return { custoEvento: custoEvento, custoEventoTxt: custoEventoTxt, linkEvento: linkEvento, pedidoCotacao: pedidoCotacao, cotacaoMapa: cotacaoMapa, horasEntre: horasEntre, horasTxt: horasTxt, turnoTxt: turnoTxt, escalaTotal: escalaTotal, horaOk: horaOk, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, contaTxt: contaTxt, logTxt: logTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
+  return { custoRcTxt: custoRcTxt, custoEvento: custoEvento, custoEventoTxt: custoEventoTxt, linkEvento: linkEvento, pedidoCotacao: pedidoCotacao, cotacaoMapa: cotacaoMapa, horasEntre: horasEntre, horasTxt: horasTxt, turnoTxt: turnoTxt, escalaTotal: escalaTotal, horaOk: horaOk, estimativa: estimativa, textoEstimativa: textoEstimativa, num: num, pctTxt: pctTxt, ajustaPct: ajustaPct, defPct: defPct, horaTxt: horaTxt, contaTxt: contaTxt, logTxt: logTxt, chaveRec: chaveRec, porReceita: porReceita, envolvidos: envolvidos, avisos: avisos, MODELOS: MODELOS, FONTES: FONTES, fontesDe: fontesDe, foneTxt: foneTxt, somaDia: somaDia, plano: plano, soma: soma, monta: monta, html: html, xlsx: xlsx, nomeArquivo: nomeArquivo, baixa: baixa, imprime: imprime, dataLonga: dataLonga, dataBr: dataBr, brl: brl, brlMl: brlMl };
 })();
 
 var EV_PREP = {"bonaventura": ["Gele o copo e perfume o cocktail com hortelã", "Adicione todos os ingredientes exceto a água com gás e a guarnição", "Misture bem", "Adicione o gelo", "Faça o float com Angostura bitters e guarneça o cocktail"], "escarlate": ["Gele a taça e prepare a guarnição", "Na mini tin, adicione todos os ingredientes e bata o cocktail", "Sirva em coagem dupla na taça, sem gelo", "Adicione a espuma e o gengibre", "Finalize com a guarnição"], "samba a dois": ["Gele a taça e prepare a guarnição", "Na taça White Wine, adicione gelo e todos os ingredientes, exceto a Pink Lemonade", "Misture com colher bailarina", "Adicione a Pink Lemonade e mexa levemente com a colher bailarina", "Finalize com a guarnição"], "solsticio": ["Gele o copo e prepare a guarnição", "Bata os ingredientes na coqueteleira", "Sirva sobre o copo com gelo, em coagem simples", "Finalize com a guarnição"], "veltet berries": ["Gele o copo e adicione 120ml do pré-batch", "Adicione um gelo 50x65", "Guarneça o cocktail"], "carajillo": ["Gele o copo e prepare a guarnição"], "pina colada": ["Gele o copo e prepare a guarnição", "Bata todos os ingredientes em uma coqueteleira", "Sirva no copo sobre o gelo novo", "Finalize com a guarnição"], "aperol spritz": ["Gele a taça e prepare a guarnição", "Adicione gelo, Aperol e espumante e mexa levemente", "Complete com gelo e água com gás", "Mexa novamente", "Finalize com a guarnição"], "g t": ["Gele a taça e prepare a guarnição", "Adicione gelo, gin e complete com água tônica"], "limoncello spritz": ["Gele a taça e prepare a guarnição", "Na taça de Gin, adicione gelo e todos os ingredientes, exceto o espumante", "Complete com o espumante", "Finalize com a guarnição"], "luci": ["Gele o copo com gelo antes de servir", "No mini tin, macere a 1/2 tangerina", "Adicione os demais ingredientes + gelo e bata", "Sirva em coagem dupla sobre gelo comum", "Aromatize com zest de limão siciliano", "Finalize com a guarnição"], "producao velvet berries": ["Porcione todos os ingredientes em recipientes pequenos", "Bata os ingredientes da parte 1 com mixer de mão e coe bem", "Num recipiente grande misture os ingredientes da parte 2 (leite)", "Adicione devagar a parte 1 por cima da parte 2", "Misture devagar apenas duas vezes com a bailarina", "Geladeira por 40min", "Coe em filtro de papel, sem pressionar", "Envase e etiquete — manter sempre gelado"], "xarope simples": ["Adicione os dois ingredientes em uma panela e misture com um mixer de mão", "Leve ao fogo baixo até dissolver os grãos de açúcar", "Etiquetar e envasar a produção"]};
