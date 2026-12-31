@@ -1403,6 +1403,17 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   }
   function $(id) { return document.getElementById(id); }
   var toastT = null;
+  // Reserva do Notion (30/12/2026): com o Notion fora, o worker responde com a
+  // última cópia guardada e manda reserva_desde. Avisa uma vez por tela aberta,
+  // para ninguém tomar a cópia por dado de hoje.
+  var reservaAvisada = '';
+  function avisoReserva(d) {
+    var em = d && d.reserva_desde; if (!em) return;
+    var dia = String(em).slice(0, 10), tela = location.hash || '#';
+    if (reservaAvisada === tela + dia) return;
+    reservaAvisada = tela + dia;
+    setTimeout(function () { toast('Notion fora do ar: mostrando a cópia de ' + dia.split('-').reverse().join('/') + '.'); }, 400);
+  }
   function toast(msg) {
     var t = $('toast'); t.textContent = msg; t.classList.add('on');
     clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, 2800);
@@ -1576,7 +1587,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
     var rede = fetch(W + caminho, { method: op.metodo || 'GET', headers: h, cache: 'no-store',
       body: op.corpo ? JSON.stringify(op.corpo) : undefined })
       .then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, ok: r.ok, d: d }; });
+        return r.json().catch(function () { return {}; }).then(function (d) { avisoReserva(d); return { status: r.status, ok: r.ok, d: d }; });
       })
       .catch(function () { return { status: 0, ok: false, d: {} }; })
       .then(function (res) {
@@ -3559,7 +3570,7 @@ body.modo-chat #conteudo{max-width:720px;margin:0 auto;gap:0}
   // e guarda na cópia do app-sw.js. Recarrega só num momento seguro: na
   // próxima troca de tela, ao sair ou voltar para o app, ou depois de 1 min
   // sem mexer. Volta para a mesma tela e rolagem e avisa "App atualizado".
-  var APP_BUILD = 'ermekqkmcakq';
+  var APP_BUILD = 'hedhccbsqpbj';
   var NV_TENT = 'bento_app_nv';
   var versaoPronta = null, conferindo = false, ultimaAcao = Date.now(), mexeu = false;
   ['pointerdown', 'keydown', 'scroll', 'input'].forEach(function (ev) {
